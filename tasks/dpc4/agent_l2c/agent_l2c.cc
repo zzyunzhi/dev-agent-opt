@@ -174,31 +174,32 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     size_t s5_hiconf_emitted = 0;
     const bool s5_enabled = (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) != 0u;
     if (s5_enabled) {
+        using S5Stats = agent_l2c_ns::PageFootprintVelocitySpecialist::BucketStats;
+        constexpr uint8_t S5_ID = agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID;
         const uint8_t zbit = (ev.ip == 0u) ? 4u : 0u;
-        auto query_s5_prec = [&](uint8_t hi_bkt, uint8_t lo_bkt, double cold_default) -> double {
-            constexpr uint8_t S5_ID = agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID;
-            if (credit_.sample_count(S5_ID, hi_bkt, bw_hi) >= 12u) {
-                return credit_.precision(S5_ID, hi_bkt, bw_hi);
-            }
-            if (credit_.sample_count(S5_ID, lo_bkt, bw_hi) >= 12u) {
-                return credit_.precision(S5_ID, lo_bkt, bw_hi);
+        auto query_s5_bucket = [&](uint8_t bkt, double cold_default) -> S5Stats {
+            const uint16_t sc = credit_.sample_count(S5_ID, bkt, bw_hi);
+            if (sc >= 12u) {
+                return S5Stats{credit_.precision(S5_ID, bkt, bw_hi),
+                               credit_.late_rate(S5_ID, bkt, bw_hi), sc};
             }
             if (bw_hi) {
-                if (credit_.sample_count(S5_ID, hi_bkt, false) >= 12u) {
-                    return credit_.precision(S5_ID, hi_bkt, false);
-                }
-                if (credit_.sample_count(S5_ID, lo_bkt, false) >= 12u) {
-                    return credit_.precision(S5_ID, lo_bkt, false);
+                const uint16_t lo_sc = credit_.sample_count(S5_ID, bkt, false);
+                if (lo_sc >= 12u) {
+                    return S5Stats{credit_.precision(S5_ID, bkt, false),
+                                   credit_.late_rate(S5_ID, bkt, false), lo_sc};
                 }
             }
-            return cold_default;
+            return S5Stats{cold_default, 0.25, sc};
         };
-        const double vel_prec = query_s5_prec(static_cast<uint8_t>(zbit | 1u),
-                                              static_cast<uint8_t>(zbit | 0u), 0.55);
-        const double sfpt_prec = query_s5_prec(static_cast<uint8_t>(zbit | 3u),
-                                               static_cast<uint8_t>(zbit | 2u), 0.50);
+        const S5Stats vel_hi = query_s5_bucket(static_cast<uint8_t>(zbit | 1u), 0.55);
+        const S5Stats vel_lo = query_s5_bucket(static_cast<uint8_t>(zbit | 0u), 0.50);
+        const S5Stats sfpt_hi = query_s5_bucket(static_cast<uint8_t>(zbit | 3u), 0.55);
+        const S5Stats sfpt_lo = query_s5_bucket(static_cast<uint8_t>(zbit | 2u), 0.45);
         s5_hiconf_emitted = s5_page_footprint_velocity_.operate(
-            ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(), vel_prec, sfpt_prec, spatial_proposals);
+            ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(),
+            vel_hi, vel_lo, sfpt_hi, sfpt_lo,
+            spatial_proposals);
     }
 
     const bool pc_throttled = pc_filter_.is_throttled(ev.ip);
@@ -384,45 +385,61 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
-    // 3b. Specialist 6: Zero-PC / Bi-Directional Page-Velocity Streamer & Late Spatial/BOP Booster
+    // 3b. Specialist 6: Zero-PC / Bi-Directional Page-Velocity Streamer & Multi-Specialist Late Booster
     size_t s6_hiconf_emitted = 0;
     if (s6_enabled) {
         constexpr uint8_t S6_ID = agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID;
         const uint8_t zbit = (ev.ip == 0u) ? 4u : 0u;
-        const std::array<uint8_t, 4> cand_bkts = {
-            static_cast<uint8_t>(zbit | 3u),
-            static_cast<uint8_t>(zbit | 1u),
-            static_cast<uint8_t>(zbit | 2u),
-            static_cast<uint8_t>(zbit | 0u),
-        };
-        double s6_prec = 0.25;
-        double s6_late = 0.25;
-        uint16_t s6_samples = 0;
-        bool found_s6 = false;
-        for (uint8_t b : cand_bkts) {
-            const uint16_t sc = credit_.sample_count(S6_ID, b, bw_hi);
-            if (sc >= 12u) {
-                s6_prec = credit_.precision(S6_ID, b, bw_hi);
-                s6_late = credit_.late_rate(S6_ID, b, bw_hi);
-                s6_samples = sc;
-                found_s6 = true;
-                break;
-            }
-        }
-        if (!found_s6 && bw_hi) {
-            for (uint8_t b : cand_bkts) {
-                const uint16_t sc = credit_.sample_count(S6_ID, b, false);
-                if (sc >= 12u) {
-                    s6_prec = credit_.precision(S6_ID, b, false);
-                    s6_late = credit_.late_rate(S6_ID, b, false);
-                    s6_samples = sc;
-                    found_s6 = true;
-                    break;
+        auto query_s6_pair = [&](uint8_t b_far, uint8_t b_near,
+                                 double& out_prec, double& out_late, uint16_t& out_samples) {
+            auto try_tier = [&](bool tier_bw_hi) -> bool {
+                const uint16_t sf = credit_.sample_count(S6_ID, b_far, tier_bw_hi);
+                const uint16_t sn = credit_.sample_count(S6_ID, b_near, tier_bw_hi);
+                const bool has_f = (sf >= 12u);
+                const bool has_n = (sn >= 12u);
+                if (has_f && has_n) {
+                    const double tot = static_cast<double>(sf) + static_cast<double>(sn);
+                    out_prec = (credit_.precision(S6_ID, b_far, tier_bw_hi) * sf +
+                                credit_.precision(S6_ID, b_near, tier_bw_hi) * sn) / tot;
+                    out_late = (credit_.late_rate(S6_ID, b_far, tier_bw_hi) * sf +
+                                credit_.late_rate(S6_ID, b_near, tier_bw_hi) * sn) / tot;
+                    out_samples = static_cast<uint16_t>(
+                        std::min<uint32_t>(65535u, static_cast<uint32_t>(sf) + sn));
+                    return true;
                 }
+                if (has_f) {
+                    out_prec = credit_.precision(S6_ID, b_far, tier_bw_hi);
+                    out_late = credit_.late_rate(S6_ID, b_far, tier_bw_hi);
+                    out_samples = sf;
+                    return true;
+                }
+                if (has_n) {
+                    out_prec = credit_.precision(S6_ID, b_near, tier_bw_hi);
+                    out_late = credit_.late_rate(S6_ID, b_near, tier_bw_hi);
+                    out_samples = sn;
+                    return true;
+                }
+                return false;
+            };
+            out_prec = 0.25;
+            out_late = 0.25;
+            out_samples = 0;
+            if (!try_tier(bw_hi) && bw_hi) {
+                try_tier(false);
             }
-        }
+        };
+        double s6_hi_prec = 0.25, s6_hi_late = 0.25;
+        uint16_t s6_hi_samples = 0;
+        query_s6_pair(static_cast<uint8_t>(zbit | 3u), static_cast<uint8_t>(zbit | 1u),
+                      s6_hi_prec, s6_hi_late, s6_hi_samples);
+        double s6_lo_prec = 0.25, s6_lo_late = 0.25;
+        uint16_t s6_lo_samples = 0;
+        query_s6_pair(static_cast<uint8_t>(zbit | 2u), static_cast<uint8_t>(zbit | 0u),
+                      s6_lo_prec, s6_lo_late, s6_lo_samples);
         s6_hiconf_emitted = s6_lead_streamer_.operate_zeropc_and_spatial_boost(
-            ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(), s6_prec, s6_late, s6_samples,
+            ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(),
+            s6_hi_prec, s6_hi_late, s6_hi_samples,
+            s6_lo_prec, s6_lo_late, s6_lo_samples,
             s1_issued, credit_, spatial_proposals);
     }
 
