@@ -32,10 +32,11 @@ CURRENT_GATE = float(args.get("current_gate", 1.0))
 CURRENT_STORAGE_BYTES = int(args.get("current_storage_bytes", 14864))
 PRIOR_LESSONS = str(args.get("prior_lessons", ""))
 MINER_MODEL = str(args.get("miner_model", "flash_lite"))
+REDUCER_MODEL = str(args.get("reducer_model", "inherit"))
 CODER_MODEL = str(args.get("coder_model", "inherit"))
 
 CLI = REPO / "build" / "agentopt_cli"
-MANIFEST = REPO / "data" / "dpc4_splits.tsv"
+MANIFEST = Path(args.get("manifest", str(REPO / "data" / "dpc4_splits.tsv")))
 BUILD_SH = REPO / "scripts" / "build_dpc4_candidate.sh"
 LEDGER = REPO / "results" / "eval_ledger.jsonl"
 SCOREBOARD = REPO / "results" / "SCOREBOARD.md"
@@ -185,11 +186,11 @@ async def run_miners(scope):
     log("Miner tokens used:", tokens_used(scope)["total_tokens"])
     return res
 
-miner_outputs = await with_budget(run_miners, max_tokens=2_000_000, max_agents=len(minibatches) + 2, max_seconds=300)
+miner_outputs = await with_budget(run_miners, max_tokens=4_000_000, max_agents=len(minibatches) + 4, max_seconds=420)
 log(f"Completed {len(miner_outputs)} minibatch analyses.")
 
 # ---------------- Phase 3: Reduce & Select Top-K Orthogonal Proposals ----------------
-phase(f"{ROUND_ID}: Cluster & Rank Specialist Proposals")
+phase(f"{ROUND_ID}: Cluster & Rank Specialist Proposals ({REDUCER_MODEL})")
 
 reducer_prompt = f"""You are the Lead Systems Architect aggregating minibatch failure diagnoses from {len(miner_outputs)} parallel minibatch analysts.
 
@@ -205,6 +206,11 @@ CRITICAL ARCHITECTURAL INVARIANT: L2C in DPC-4 runs on RANDOMIZED PHYSICAL ADDRE
 Here is current `agent_l2c.h`:
 ```cpp
 {agent_h_text}
+```
+
+Here is current `agent_l2c.cc`:
+```cpp
+{agent_cc_text}
 ```
 
 Here are ALL minibatch analyst findings:
@@ -226,7 +232,7 @@ reduced = await agent(
     reducer_prompt,
     schema=REDUCER_SCHEMA,
     role=f"{ROUND_ID} Proposal Reducer",
-    model="flash",
+    model=REDUCER_MODEL,
 )
 proposals = reduced["proposals"][:MAX_PROPOSALS]
 for p in proposals:
