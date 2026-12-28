@@ -20,7 +20,9 @@ import sys
 from pathlib import Path
 
 REPO = Path("/Users/yzzhang/dev/dev-agent-opt")
-FROZEN_SPLITS = REPO / "data" / "dpc4_splits.tsv"
+FROZEN_SPLITS = REPO / "data" / "dpc4_splits_v2.tsv"
+if not FROZEN_SPLITS.exists():
+    FROZEN_SPLITS = REPO / "data" / "dpc4_splits.tsv"
 DPC4_MANIFEST = REPO / "third_party" / "dpc4_manifest.txt"
 TRACES_ROOT = REPO / "data" / "traces"
 STATE_FILE = REPO / "data" / "minibatches" / "stochastic_state.json"
@@ -46,13 +48,24 @@ def load_frozen_rows():
                 continue
             cols = line.strip().split("\t")
             tid, fam, split, lpath, rpath, sz = cols[:6]
-            if split in ("train_gate", "held_out_test"):
+            if split in ("train_gate", "held_out_test", "train_gate_v2", "held_out_test_v2"):
                 frozen_gate_test_lines.append(line.strip())
                 parts = rpath.split("/")
                 if parts[0] == "SPEC17":
                     frozen_prefixes.add(("SPEC17", parts[1].split("-")[0]))
                 elif parts[0] == "Graph" and parts[1] == "Ligra":
                     frozen_prefixes.add(("Ligra", parts[2].split(".")[0]))
+                elif parts[0] == "gtrace_v2":
+                    frozen_prefixes.add(("gtrace_v2", parts[1]))
+                elif parts[0] == "ai-ml":
+                    fn = parts[1]
+                    for kw in ("bark", "biogpt", "clip", "whisper", "rwkv", "vit"):
+                        if kw in fn:
+                            frozen_prefixes.add(("ai-ml", kw))
+                    if "llama2.c-" in fn:
+                        frozen_prefixes.add(("ai-ml", fn.split("llama2.c-")[1].split(".")[0]))
+                    elif "stable-diffusion" in fn:
+                        frozen_prefixes.add(("ai-ml", "sd_" + fn.split("stable-diffusion.cpp-")[1].split(".")[0]))
             elif split == "train_mine":
                 used_initial_mine.add(rpath)
     return frozen_gate_test_lines, frozen_prefixes, used_initial_mine
@@ -95,8 +108,12 @@ def classify_trace(rpath: str, frozen_prefixes: set):
             app = "vit"
         else:
             app = fname.split("_trace_")[0]
+        if ("ai-ml", app) in frozen_prefixes:
+            return None
         return ("ai-ml", f"ai-ml/{app}")
     if cat == "gtrace_v2":
+        if ("gtrace_v2", parts[1]) in frozen_prefixes:
+            return None
         return ("gtrace_v2", f"gtrace_v2/{parts[1]}")
     return None
 
