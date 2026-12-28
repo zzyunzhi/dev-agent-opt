@@ -111,7 +111,7 @@ public:
 
     // Compute O(1) adaptive lookahead distance & LLC-fill routing for a specialist stream
     DispatchDecision decide(uint8_t spec_id, uint64_t ip, uint64_t cl_addr,
-                            bool bw_hi, double prec, double late_rate,
+                            bool bw_hi, uint8_t dram_bw, double prec, double late_rate,
                             uint16_t samples, uint8_t page_seq_conf) {
         const uint64_t key =
             (ip != 0) ? (ip ^ (static_cast<uint64_t>(spec_id) << 48)) : (cl_addr >> 6);
@@ -135,61 +135,77 @@ public:
         const uint8_t new_late = static_cast<uint8_t>((old_late * 3u + late_n + 2u) >> 2);
         st.acc_late_ewma = static_cast<uint8_t>((new_acc & 0x0Fu) | ((new_late & 0x0Fu) << 4));
 
-        // 1. Suppress low-accuracy / high-waste pollution streams (e.g., mcf pointer-chasing)
-        if (samples >= 16u) {
-            // Hard BW-pressure pollution cut: below 40% useful+late wastes >60% of scarce DRAM bus
-            if (bw_hi && prec < 0.40) {
-                if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
-                st.lookahead_dist = 1u;
-                return DispatchDecision{0, 0, false};
-            }
-            // Under high BW, suppress low-timely-accuracy streams (mostly useless AND late)
-            if (bw_hi && prec < 0.55 && late_rate > 0.60) {
-                if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
-                st.lookahead_dist = 1u;
-                return DispatchDecision{0, 0, false};
-            }
-            // Next-line intra-page sequentiality filter: on unconfirmed irregular pages (seq_conf < 3),
-            // require >=58% accuracy under high BW, or >=45% (and timely if <55%) under low BW.
-            if (spec_id == 0 && page_seq_conf < 3u) {
-                if (bw_hi && prec < 0.58) {
+        // 1. Suppress low-accuracy / high-waste pollution streams, anchored to true DRAM BW
+        if (bw_hi) {
+            if (samples >= 16u) {
+                // Hard BW-pressure pollution cut: below 40% useful+late wastes >60% of scarce DRAM bus
+                if (prec < 0.40) {
+                    if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
+                    st.lookahead_dist = 1u;
+                    return DispatchDecision{0, 0, false};
+                }
+                // Under high BW, suppress low-timely-accuracy streams (mostly useless AND late)
+                if (prec < 0.55 && late_rate > 0.60) {
+                    if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
+                    st.lookahead_dist = 1u;
+                    return DispatchDecision{0, 0, false};
+                }
+                // Strict seq_conf gating on s0_next_line when bw_pressure >= 2
+                if (spec_id == 0 && page_seq_conf < 3u && prec < 0.58) {
                     if (ip == 0) ++bw_state_.zero_pc_nl_suppressed;
                     st.lookahead_dist = 1u;
                     return DispatchDecision{0, 0, false};
                 }
-                if (!bw_hi && (prec < 0.45 || (prec < 0.55 && late_rate > 0.55))) {
-                    if (ip == 0) ++bw_state_.zero_pc_nl_suppressed;
+                if (prec < 0.50) {
                     st.lookahead_dist = 1u;
-                    return DispatchDecision{0, 0, false};
+                    return DispatchDecision{1, 1, false};
                 }
             }
-            // Even on FullBW, suppress severely inaccurate or MSHR-clogging low-timely streams
-            if (prec < 0.35 || (prec < 0.50 && late_rate > 0.65 && bw_state_.mshr_stall_ewma >= 112u)) {
+        } else {
+            // Low/Moderate DRAM BW: NEVER kill s0_next_line merely because seq_conf < 3u when
+            // (samples < 16 || prec >= 0.35); keep strict seq_conf gating ONLY when samples >= 24 && prec < 0.35.
+            if (samples >= 24u && prec < 0.20) {
+                if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
                 st.lookahead_dist = 1u;
                 return DispatchDecision{0, 0, false};
             }
-            // Below 50% precision: strictly degree-1 LLC-only (NEVER pollute L2 or escalate lookahead!)
-            if (prec < 0.50) {
+            if (spec_id == 0 && page_seq_conf < 3u && samples >= 24u && prec < 0.35) {
+                if (ip == 0) ++bw_state_.zero_pc_nl_suppressed;
+                st.lookahead_dist = 1u;
+                return DispatchDecision{0, 0, false};
+            }
+            if (spec_id != 0 && samples >= 24u && prec < 0.30) {
+                st.lookahead_dist = 1u;
+                return DispatchDecision{0, 0, false};
+            }
+            if (samples >= 16u && prec < 0.35) {
                 st.lookahead_dist = 1u;
                 return DispatchDecision{1, 1, false};
             }
+            if (samples >= 16u && prec < 0.50) {
+                st.lookahead_dist = 1u;
+                const bool fill_l2 = (bw_state_.mshr_stall_ewma < 230u);
+                return DispatchDecision{1, 1, fill_l2};
+            }
         }
 
-        // 2. Escalate lookahead distance (+4..+8) when useful+late accuracy is high!
-        //    Addresses mb_04: ~99% useful+late with almost zero useless.
+        // 2. Escalate lookahead distance (+4..+12) when useful+late accuracy is high!
         uint8_t target_dist = bw_hi ? 1u : 2u;
         uint8_t max_issue = bw_hi ? 2u : 3u;
         const bool lat_elevated =
             (bw_state_.fill_lat_ewma * 4u) > (bw_state_.base_lat_ewma * 5u) ||
             (bw_state_.fill_lat_ewma >= 180u);
+        // Do NOT dampen lookahead/issue based on mshr_occ below 0.85 when dram_bw < 10u
+        const uint32_t mshr_damp_thresh = (dram_bw < 10u) ? 218u : 192u;  // 218/256 ~= 0.85
 
         if (samples >= 16u && prec >= 0.72) {
-            // Require very strong precision (or sustained intra-page sequentiality) to reach +6 under BW pressure
             const bool allow_hi_bw_deep6 =
                 (prec >= 0.90) || (prec >= 0.82 && page_seq_conf >= 5u);
             if (late_rate >= 0.60 || (late_rate >= 0.40 && lat_elevated)) {
                 target_dist = bw_hi ? (allow_hi_bw_deep6 ? 6u : 4u) : 8u;
-                max_issue = bw_hi ? 2u : ((prec >= 0.85 && bw_state_.mshr_stall_ewma < 128u) ? 4u : 3u);
+                max_issue = bw_hi
+                    ? 2u
+                    : ((prec >= 0.85 && bw_state_.mshr_stall_ewma < mshr_damp_thresh) ? 4u : 3u);
             } else if (late_rate >= 0.30) {
                 target_dist = bw_hi ? 4u : 6u;
                 max_issue = bw_hi ? 2u : 3u;
@@ -197,8 +213,6 @@ public:
                 target_dist = bw_hi ? 2u : 4u;
             }
 
-            // Smooth ramp up; hold escalated lookahead via hysteresis while precision stays
-            // high (preventing bang-bang collapse when deeper lookahead cures lateness!).
             const uint8_t hold_cap =
                 bw_hi ? (allow_hi_bw_deep6 ? 6u : 4u) : (prec >= 0.80 ? 8u : 6u);
             if (st.lookahead_dist < target_dist) {
@@ -222,16 +236,26 @@ public:
             st.lookahead_dist = target_dist;
         }
 
-        // Respect MSHR stall pressure and match issue burst to lookahead need
-        if (st.lookahead_dist <= 1u) {
-            max_issue = 1u;
-        } else if (bw_state_.mshr_stall_ewma >= 192u && max_issue > 2u) {
-            max_issue = 2u;
+        uint8_t out_la = st.lookahead_dist;
+        uint8_t out_issue = max_issue;
+        if (out_la <= 1u) {
+            out_issue = 1u;
+        } else if (bw_state_.mshr_stall_ewma >= mshr_damp_thresh && out_issue > 2u) {
+            out_issue = 2u;
         }
 
-        // Require >=55% precision under high BW (or >=50% under low BW) before filling L2 cache
-        const bool fill_l2 = (samples < 16u) || (bw_hi ? (prec >= 0.55) : (prec >= 0.50));
-        return DispatchDecision{st.lookahead_dist, max_issue, fill_l2};
+        // L2-first fill under low BW (>=35% precision), stricter under high BW (>=55%)
+        bool fill_l2 = (samples < 12u) || (bw_hi ? (prec >= 0.55) : (prec >= 0.35));
+
+        // Low-BW timeliness lookahead boost (addresses late prefetches in mb_04, mb_05, mb_07)
+        if (!bw_hi && dram_bw < 10u && samples >= 16u && prec >= 0.55 && late_rate >= 0.45) {
+            const uint8_t boost = (late_rate >= 0.70 && prec >= 0.70) ? 4u : 2u;
+            out_la = static_cast<uint8_t>(std::min<uint32_t>(12u, static_cast<uint32_t>(out_la) + boost));
+            out_issue = static_cast<uint8_t>(std::min<uint32_t>(4u, static_cast<uint32_t>(out_issue) + 1u));
+            fill_l2 = true;
+        }
+
+        return DispatchDecision{out_la, out_issue, fill_l2};
     }
 
 private:

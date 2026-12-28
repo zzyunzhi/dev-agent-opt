@@ -7,7 +7,7 @@
 namespace agent_l2c_ns {
 
 static constexpr size_t DPC4_L2C_BUDGET_BYTES = 131072;  // Official DPC-4 L2C cap: 128 KB
-static constexpr size_t MAX_PROPOSALS = 24;
+static constexpr size_t MAX_PROPOSALS = 32;
 
 struct AccessEvent {
     uint64_t addr = 0;         // byte address
@@ -53,6 +53,25 @@ struct ProposalList {
         items[count++] = {pf_cl_addr, specialist_id, bucket_id, fill_l2, priority};
         return true;
     }
+
+    // Deduplicate only within the same specialist_id so RL candidates compete fairly
+    // in credit-ranked arbitration without modifying cross-specialist merging for s2/s3/s5/s6.
+    bool push_distinct_spec(uint64_t pf_cl_addr, uint8_t specialist_id, uint8_t bucket_id,
+                            bool fill_l2 = true, uint8_t priority = 128) {
+        if (count >= MAX_PROPOSALS || pf_cl_addr == 0) return false;
+        for (size_t i = 0; i < count; ++i) {
+            if (items[i].pf_cl_addr == pf_cl_addr && items[i].specialist_id == specialist_id) {
+                if (priority > items[i].priority) {
+                    items[i].bucket_id = bucket_id;
+                    items[i].priority = priority;
+                    items[i].fill_l2 = items[i].fill_l2 || fill_l2;
+                }
+                return false;
+            }
+        }
+        items[count++] = {pf_cl_addr, specialist_id, bucket_id, fill_l2, priority};
+        return true;
+    }
 };
 
 // Tunable scalar knobs (also exposed to the Evolutionary Baseline for fair comparison)
@@ -61,11 +80,11 @@ struct PolicyKnobs {
     uint8_t max_degree_low_bw = 4;
     uint8_t max_degree_mid_bw = 2;
     uint8_t max_degree_high_bw = 1;
-    uint8_t high_bw_thresh = 10;     // DRAM BW level (0..15) considered high
-    uint8_t mid_bw_thresh = 6;       // DRAM BW level (0..15) considered medium
+    uint8_t high_bw_thresh = 12;     // DRAM BW level (0..15) considered high
+    uint8_t mid_bw_thresh = 8;       // DRAM BW level (0..15) considered medium
     double min_prec_low_bw = 0.15;   // Minimum empirical precision to issue under low BW
     double min_prec_high_bw = 0.45;  // Minimum empirical precision to issue under high BW
-    double mshr_fill_l2_cap = 0.65;  // Above this MSHR occupancy, fill LLC only
+    double mshr_fill_l2_cap = 0.88;  // Above this MSHR occupancy, demote borderline fills to LLC
 };
 
 }  // namespace agent_l2c_ns

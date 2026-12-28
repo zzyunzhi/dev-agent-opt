@@ -42,11 +42,13 @@ void agent_l2c::prefetcher_initialize() {
     credit_.reset();
     pc_filter_.reset();
     bw_mon_.reset();
+    bw_policy_.reset();
     lookahead_ctrl_.reset();
     s0_next_line_.reset();
     s1_ip_stride_.reset();
     s2_page_delta_sig_.reset();
     s3_page_bop_spatial_.reset();
+    s4_rl_tile_offset_.reset();
     s5_page_footprint_velocity_.reset();
     s6_lead_streamer_.reset();
 
@@ -66,11 +68,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     const uint8_t bw = get_dram_bw();
     const double mshr_occ = intern_->get_mshr_occupancy_ratio();
 
-    // Update real-time BW congestion monitor & intra-4KB-page sequentiality filter
+    // Update real-time BW congestion monitor, true-DRAM-BW policy & intra-4KB-page sequentiality filter
     bw_mon_.on_access(bw, mshr_occ, cache_hit == 0);
+    bw_policy_.on_access(bw, mshr_occ);
     lookahead_ctrl_.observe_mshr(mshr_occ);
     const uint8_t seq_conf = lookahead_ctrl_.update_page_seq(cl_addr);
-    const uint8_t bw_pressure = bw_mon_.bw_pressure();
+    const uint8_t bw_pressure = bw_policy_.compute_bw_pressure(bw, mshr_occ);
     const bool bw_hi = (bw_pressure >= 2u) || (bw >= knobs_.high_bw_thresh);
     const uint64_t now_cycle = bw_mon_.current_cycle();
 
@@ -90,6 +93,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     // 1. Update closed-loop credit, timeliness, and per-PC throttle tracker on demand access
     credit_.on_demand(cl_addr, now_cycle, cache_hit != 0, useful_prefetch,
                       bw_mon_.avg_fill_lat(), pc_filter_);
+    bw_policy_.on_demand(ev.ip, cache_hit != 0, useful_prefetch);
+    const bool s4_enabled =
+        (knobs_.enable_mask & (1u << agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID)) != 0u;
+    if (s4_enabled) {
+        s4_rl_tile_offset_.on_demand(ev, bw_mon_.avg_fill_lat());
+    }
 
     // Out-of-band residual probe (only active on train_mine; NEVER read by prefetcher!)
     const long long retired = get_retired_insts(0);
@@ -144,6 +153,21 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
+    std::array<agent_l2c_ns::RLTileOffsetSpecialist::Candidate, 6> s4_cands{};
+    size_t n_s4 = 0;
+    size_t s4_hiconf_emitted = 0;
+    if (s4_enabled) {
+        n_s4 = s4_rl_tile_offset_.operate(ev, bw_mon_.avg_fill_lat(), s4_cands);
+        for (size_t i = 0; i < n_s4; ++i) {
+            const auto& c = s4_cands[i];
+            if (c.pf_cl_addr == 0 || (c.pf_cl_addr >> 6) != ev.page) continue;
+            if ((c.bucket_id & 1u) != 0u) ++s4_hiconf_emitted;
+            spatial_proposals.push_distinct_spec(c.pf_cl_addr,
+                                                 agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID,
+                                                 c.bucket_id, c.fill_l2, c.priority);
+        }
+    }
+
     size_t s5_hiconf_emitted = 0;
     const bool s5_enabled = (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) != 0u;
     if (s5_enabled) {
@@ -195,6 +219,14 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             if (spec_id <= 1u) pc_filter_.on_issue(ev.ip);
             credit_.record_issue(pf_cl, spec_id, bucket_id, bw_hi, fill_l2,
                                  tracked_pc_sig, now_cycle, pc_filter_);
+            if (s4_enabled && spec_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID) {
+                for (size_t i = 0; i < n_s4; ++i) {
+                    if (s4_cands[i].pf_cl_addr == pf_cl) {
+                        s4_rl_tile_offset_.on_issue_confirmed(s4_cands[i], now_cycle, fill_l2);
+                        break;
+                    }
+                }
+            }
             if (s5_enabled) s5_page_footprint_velocity_.mark_prefetched(pf_cl);
             if (s6_enabled) {
                 s6_lead_streamer_.mark_prefetched(ev.page, static_cast<uint8_t>(pf_cl & 63u));
@@ -225,16 +257,32 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             const double late = credit_.late_rate(1, bucket, bw_hi);
             const uint16_t samples = credit_.sample_count(1, bucket, bw_hi);
 
-            auto dec = lookahead_ctrl_.decide(1, ev.ip, cl_addr, bw_hi, prec, late, samples, seq_conf);
+            auto dec = lookahead_ctrl_.decide(1, ev.ip, cl_addr, bw_hi, bw, prec, late, samples, seq_conf);
+            bool s1_hi_acc_preserve = false;
+            if (bw_pressure >= 2u && hi_conf && samples >= 16u && prec >= 0.75) {
+                const uint8_t target_la = (late >= 0.50) ? 6u : 4u;
+                dec.max_lookahead =
+                    std::min<uint8_t>(std::max<uint8_t>(dec.max_lookahead, target_la), 6u);
+                dec.max_issue = (bw >= 14u) ? 2u : 3u;
+                dec.fill_l2 = true;
+                s1_hi_acc_preserve = true;
+            }
             if (!hi_conf) {
-                const uint8_t med_cap = bw_hi ? 2u : 4u;
+                const uint8_t med_cap =
+                    bw_hi ? 2u : ((samples >= 16u && prec >= 0.55 && late >= 0.45) ? 6u : 4u);
                 if (dec.max_lookahead > med_cap) dec.max_lookahead = med_cap;
-                if (bw_pressure >= 2u) dec.fill_l2 = false;
+                if (bw_pressure >= 2u && prec < 0.75) dec.fill_l2 = false;
             }
 
             if (dec.max_lookahead == 0u) {
-                const uint8_t mask = (bw_pressure >= 3u) ? 31u : (bw_hi ? 15u : 7u);
-                if (!pc_noisy && (bw_mon_.next_probe_ctr() & mask) == 0u) {
+                const bool can_probe =
+                    !pc_noisy &&
+                    ((!bw_hi && (bw_policy_.next_probe_ctr() & 15u) == 0u) ||
+                     (bw_pressure == 2u && (samples < 16u || prec >= 0.25) &&
+                      (bw_policy_.next_probe_ctr() & 31u) == 0u) ||
+                     (bw_pressure >= 3u && (samples < 16u || prec >= 0.25) &&
+                      (bw_policy_.next_probe_ctr() & 63u) == 0u));
+                if (can_probe) {
                     const int64_t pf_cl_s = static_cast<int64_t>(cl_addr) + static_cast<int64_t>(stride);
                     if (pf_cl_s > 0 && (static_cast<uint64_t>(pf_cl_s) >> 6) == ev.page) {
                         if (issue_step(static_cast<uint64_t>(pf_cl_s), 1, bucket, false)) {
@@ -242,22 +290,25 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                             ++total_issued;
                         }
                     }
+                } else if (bw_pressure >= 2u) {
+                    bw_policy_.record_hi_bw_drop();
                 }
             } else {
                 bool allow_s1 = true;
                 bool s1_throttled = false;
                 if (pc_noisy) {
-                    if ((bw_hi && prec < 0.75) || (!bw_hi && (prec < 0.55 || mshr_occ >= 0.50))) {
+                    if ((bw_hi && prec < 0.75) || (!bw_hi && prec < 0.40)) {
                         allow_s1 = false;
                     } else {
                         dec.max_lookahead = 1u;
                         dec.max_issue = 1u;
-                        dec.fill_l2 = false;
+                        dec.fill_l2 = (!bw_hi && (prec >= 0.45 || bw_policy_.pc_benefits_l2(ev.ip)));
                         s1_throttled = true;
                     }
                 }
-                if (allow_s1 && bw_pressure >= 3u && samples >= 16u && prec < 0.50) {
-                    if ((bw_mon_.next_probe_ctr() & 31u) != 0u) {
+                if (allow_s1 && bw_pressure >= 3u && samples >= 16u && prec < 0.40) {
+                    if (prec < 0.25 || (bw_policy_.next_probe_ctr() & 63u) != 0u) {
+                        bw_policy_.record_hi_bw_drop();
                         allow_s1 = false;
                     } else {
                         dec.max_lookahead = 1u;
@@ -267,8 +318,13 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                     }
                 }
                 if (allow_s1) {
-                    bool fill_l2 = dec.fill_l2;
-                    if (mshr_occ >= knobs_.mshr_fill_l2_cap || (bw_pressure >= 3u && prec < 0.65)) {
+                    bool fill_l2 = bw_policy_.decide_fill_l2(
+                        prec, samples, bw, bw_pressure, dec.fill_l2, mshr_occ,
+                        knobs_.mshr_fill_l2_cap, ev.ip);
+                    if (s1_hi_acc_preserve && !s1_throttled) {
+                        fill_l2 = true;
+                    }
+                    if (!hi_conf && bw_pressure >= 2u && prec < 0.75) {
                         fill_l2 = false;
                     }
                     agent_l2c_ns::TimelinessLeadStreamer::LeadWindow win{
@@ -278,7 +334,8 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                             ev, stride, dec.max_lookahead, dec.max_issue, bw_mon_.avg_fill_lat(),
                             prec, late, samples, bw_pressure, bw_hi);
                         if (!hi_conf) {
-                            const uint8_t med_cap = bw_hi ? 2u : 4u;
+                            const uint8_t med_cap =
+                                bw_hi ? 2u : ((samples >= 16u && prec >= 0.55 && late >= 0.45) ? 6u : 4u);
                             if (win.end_k > med_cap) win.end_k = med_cap;
                             if (win.start_k > win.end_k) win.start_k = 1u;
                         }
@@ -359,6 +416,9 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                 (p.bucket_id & 1u) != 0u &&
                 credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
                 dec_prec = std::max(prec, 0.52);
+            } else if (p.specialist_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID &&
+                       credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
+                dec_prec = ((p.bucket_id & 1u) != 0u) ? 0.72 : 0.55;
             } else if ((p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
                         p.specialist_id == agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID) &&
                        credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
@@ -385,8 +445,13 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         if ((s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) && bw_pressure <= 1u) {
             max_spatial = std::max<uint8_t>(max_spatial, 6u);
         }
+        if (s4_hiconf_emitted > 0) {
+            max_spatial = std::max<uint8_t>(max_spatial, (bw >= 12u) ? 4u : 6u);
+        }
         if (ip_stride_matched) {
-            if (s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) {
+            if (s4_hiconf_emitted > 0) {
+                max_spatial = std::min<uint8_t>(max_spatial, (bw >= 12u) ? 2u : 4u);
+            } else if (s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) {
                 max_spatial = (bw_pressure >= 2u) ? std::min<uint8_t>(max_spatial, 1u)
                                                   : std::min<uint8_t>(max_spatial, 4u);
             } else {
@@ -395,22 +460,59 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             }
         }
 
+        // LimitBW High-Accuracy Multi-Degree Preservation:
+        // Under bw_pressure >= 2, allow up to high_acc_cap (2 at bw>=14, 3 otherwise) issues
+        // ONLY for proposals with individual decision_prec >= 0.75.
+        const uint8_t high_acc_cap = (bw_pressure >= 2u) ? ((bw >= 14u) ? 2u : 3u) : max_spatial;
+        uint8_t loop_cap = max_spatial;
+        if (bw_pressure >= 2u) {
+            if (!ip_stride_matched) {
+                loop_cap = std::max<uint8_t>(max_spatial, high_acc_cap);
+            } else if (s1_issued < high_acc_cap &&
+                       (s4_hiconf_emitted > 0 || s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0)) {
+                loop_cap = std::max<uint8_t>(max_spatial,
+                                             static_cast<uint8_t>(high_acc_cap - s1_issued));
+            }
+        }
+
         uint8_t sp_issued = 0;
-        for (size_t i = 0; i < spatial_proposals.count && sp_issued < max_spatial; ++i) {
+        for (size_t i = 0; i < spatial_proposals.count && sp_issued < loop_cap; ++i) {
             const auto& r = order[i];
             const auto& p = spatial_proposals.items[r.idx];
             if ((p.pf_cl_addr >> 6) != ev.page) continue;
             if (credit_.is_inflight(p.pf_cl_addr)) continue;
 
-            auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
-                r.decision_prec, p.specialist_id, p.bucket_id, bw_pressure, false,
-                ev.is_prefetch_trigger, p.fill_l2, mshr_occ, knobs_.mshr_fill_l2_cap, bw_mon_);
+            const uint16_t raw_samples = credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi);
+            uint16_t eff_p_samples = raw_samples;
+            if ((p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
+                 p.specialist_id == agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID) &&
+                raw_samples < 12u && bw_hi &&
+                credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 12u) {
+                eff_p_samples = credit_.sample_count(p.specialist_id, p.bucket_id, false);
+            }
 
-            // Cold-start LLC probe for specialist 3 under saturated BW
+            if (bw_pressure >= 2u && sp_issued >= max_spatial) {
+                const bool is_cold_hiconf_s456 =
+                    raw_samples < 16u &&
+                    (p.specialist_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID ||
+                     p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
+                     p.specialist_id == agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID) &&
+                    ((p.bucket_id & 1u) != 0u);
+                if (r.decision_prec < 0.75 || (eff_p_samples < 16u && !is_cold_hiconf_s456)) {
+                    continue;
+                }
+            }
+
+            auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
+                r.decision_prec, eff_p_samples, p.specialist_id, p.bucket_id, bw, bw_pressure,
+                ev.is_prefetch_trigger, p.fill_l2, mshr_occ, knobs_.mshr_fill_l2_cap, bw_policy_,
+                ev.ip);
+
+            // Cold-start LLC probe for specialist 3 under saturated BW (disabled when dram_bw >= 13)
             if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop &&
                 p.specialist_id == agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID &&
-                bw_pressure >= 3u &&
-                credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 10u) {
+                bw_pressure >= 3u && bw < 13u &&
+                raw_samples < 10u) {
                 if ((bw_mon_.next_probe_ctr() & 3u) == 0u) {
                     action = agent_l2c_ns::BwTimelinessController::IssueAction::FillLLC;
                 }
@@ -456,16 +558,33 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
 
         if (ev.is_prefetch_trigger && seq_conf < 3u) {
             if (bw_pressure >= 2u && eff_prec < 0.65) return metadata_in;
-            if (eff_samples >= 16u && eff_prec < 0.55 && (bw_pressure >= 1u || mshr_occ >= 0.40)) {
-                return metadata_in;
-            }
+            if (bw_pressure == 1u && eff_samples >= 16u && eff_prec < 0.50) return metadata_in;
+            if (bw_pressure == 0u && eff_samples >= 16u && eff_prec < 0.45) return metadata_in;
         }
 
-        auto dec = lookahead_ctrl_.decide(0, ev.ip, cl_addr, bw_hi, eff_prec, eff_late,
+        auto dec = lookahead_ctrl_.decide(0, ev.ip, cl_addr, bw_hi, bw, eff_prec, eff_late,
                                           eff_samples, seq_conf);
         bool s0_capped = false;
+        // Un-kill s0_next_line on low-BW multi-page PCs (seq_conf < 3u)
+        if (bw < 10u && bw_pressure <= 1u && seq_conf < 3u) {
+            if (eff_samples >= 16u &&
+                (eff_prec >= 0.60 || (eff_prec >= 0.50 && eff_late >= 0.50))) {
+                if (dec.max_lookahead < 2u) dec.max_lookahead = 2u;
+                if (dec.max_issue < 2u) dec.max_issue = 2u;
+                dec.fill_l2 = true;
+            } else if (eff_samples < 16u || eff_prec >= 0.35 || bw_policy_.pc_benefits_l2(ev.ip)) {
+                if (dec.max_lookahead < 1u) dec.max_lookahead = 1u;
+                if (dec.max_issue < 1u) dec.max_issue = 1u;
+                if (eff_samples >= 16u && eff_prec < 0.50) {
+                    dec.max_lookahead = 1u;
+                    dec.max_issue = 1u;
+                }
+                dec.fill_l2 = true;
+            }
+        }
         if (dec.max_lookahead > 2u && seq_conf < 3u && (bw_hi || eff_prec < 0.85)) {
             dec.max_lookahead = bw_hi ? 1u : 2u;
+            if (dec.max_issue > dec.max_lookahead) dec.max_issue = dec.max_lookahead;
             s0_capped = true;
         }
         if (deep_samples >= 16u && deep_prec < 0.30 && dec.max_lookahead > 1u) {
@@ -479,39 +598,47 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         if (dec.max_lookahead == 0u) {
             const bool allow_probe =
                 !pc_noisy &&
-                ((!bw_hi && seq_conf >= 2u && (bw_mon_.next_probe_ctr() & 7u) == 0u) ||
-                 (bw_hi && bw_pressure < 3u && seq_conf >= 2u &&
-                  (bw_mon_.next_probe_ctr() & 15u) == 0u) ||
-                 (bw_pressure >= 3u && seq_conf >= 4u && (bw_mon_.next_probe_ctr() & 31u) == 0u));
+                ((!bw_hi && (seq_conf >= 2u || eff_samples < 24u) &&
+                  (bw_policy_.next_probe_ctr() & 15u) == 0u) ||
+                 (bw_pressure == 2u && seq_conf >= 2u &&
+                  (eff_samples < 16u || eff_prec >= 0.25) &&
+                  (bw_policy_.next_probe_ctr() & 31u) == 0u) ||
+                 (bw_pressure >= 3u && seq_conf >= 4u &&
+                  (eff_samples < 16u || eff_prec >= 0.25) &&
+                  (bw_policy_.next_probe_ctr() & 63u) == 0u));
             if (allow_probe) {
                 const uint64_t pf_cl = cl_addr + 1u;
                 if ((pf_cl >> 6) == ev.page) {
                     issue_step(pf_cl, 0, nl_base_b, false);
                 }
+            } else if (bw_pressure >= 2u) {
+                bw_policy_.record_hi_bw_drop();
             }
             return metadata_in;
         }
 
         if (pc_noisy) {
             if (bw_hi && eff_prec < 0.75) return metadata_in;
-            if (!bw_hi && (eff_prec < 0.55 || mshr_occ >= 0.50)) return metadata_in;
+            if (!bw_hi && eff_prec < 0.40) return metadata_in;
             dec.max_lookahead = 1u;
             dec.max_issue = 1u;
-            dec.fill_l2 = false;
+            dec.fill_l2 = (!bw_hi && (eff_prec >= 0.45 || bw_policy_.pc_benefits_l2(ev.ip)));
             s0_capped = true;
         }
 
-        if (bw_pressure >= 3u && eff_samples >= 16u && eff_prec < 0.50) {
-            if (seq_conf < 3u || (bw_mon_.next_probe_ctr() & 31u) != 0u) return metadata_in;
+        if (bw_pressure >= 3u && eff_samples >= 16u && eff_prec < 0.40) {
+            if (seq_conf < 3u || eff_prec < 0.25 || (bw_policy_.next_probe_ctr() & 63u) != 0u) {
+                bw_policy_.record_hi_bw_drop();
+                return metadata_in;
+            }
             dec.max_lookahead = 1u;
             dec.max_issue = 1u;
             dec.fill_l2 = false;
             s0_capped = true;
         }
-        bool fill_l2 = dec.fill_l2;
-        if (mshr_occ >= knobs_.mshr_fill_l2_cap || (bw_pressure >= 3u && eff_prec < 0.65)) {
-            fill_l2 = false;
-        }
+        const bool fill_l2 = bw_policy_.decide_fill_l2(
+            eff_prec, eff_samples, bw, bw_pressure, dec.fill_l2, mshr_occ,
+            knobs_.mshr_fill_l2_cap, ev.ip);
 
         agent_l2c_ns::TimelinessLeadStreamer::LeadWindow win{
             1u, dec.max_lookahead, dec.max_issue};
@@ -529,7 +656,8 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             if ((pf_cl >> 6) != ev.page) break;
             const uint8_t bkt = (k == 1u) ? nl_base_b : nl_deep_b;
             bool step_fill_l2 = fill_l2;
-            if (k >= 2u && deep_samples >= 16u && deep_prec < 0.45) {
+            const double deep_l2_thresh = bw_hi ? 0.55 : 0.35;
+            if (k >= 2u && deep_samples >= 16u && deep_prec < deep_l2_thresh) {
                 step_fill_l2 = false;
             }
             if (issue_step(pf_cl, 0, bkt, step_fill_l2)) ++issued;
@@ -549,7 +677,14 @@ uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
     const uint32_t measured_lat = credit_.on_cache_fill(fill_cl, prefetch != 0, now_cycle);
     bw_mon_.on_fill(measured_lat);
     lookahead_ctrl_.observe_fill_latency(measured_lat);
-    credit_.on_evict_l2(evicted_cl, pc_filter_);
+    const uint16_t unused_pc_sig = credit_.on_evict_l2(evicted_cl, pc_filter_);
+    if (unused_pc_sig != 0u) {
+        bw_policy_.on_unused_evict_pc_sig(unused_pc_sig);
+    }
+    if (knobs_.enable_mask & (1u << agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID)) {
+        s4_rl_tile_offset_.on_cache_fill(fill_cl, prefetch != 0, now_cycle);
+        s4_rl_tile_offset_.on_evict_l2(evicted_cl);
+    }
     if (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) {
         s5_page_footprint_velocity_.on_evict_l2(evicted_cl);
     }
@@ -575,7 +710,7 @@ void agent_l2c::prefetcher_final_stats() {
             agent_l2c_ns::IpStrideSpecialist::NAME,
             agent_l2c_ns::PageDeltaSigSpecialist::NAME,
             agent_l2c_ns::PageBopSpatialSpecialist::NAME,
-            "reserved_s4",
+            agent_l2c_ns::RLTileOffsetSpecialist::NAME,
             agent_l2c_ns::PageFootprintVelocitySpecialist::NAME,
             agent_l2c_ns::TimelinessLeadStreamer::NAME,
         });

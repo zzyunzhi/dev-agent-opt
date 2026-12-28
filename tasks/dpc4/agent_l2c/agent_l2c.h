@@ -14,10 +14,12 @@
 #include "specialists/s1_ip_stride.hpp"
 #include "specialists/s2_page_delta_sig.hpp"
 #include "specialists/s3_page_bop_spatial.hpp"
+#include "specialists/s4_rl_tile_offset.hpp"
 #include "specialists/s5_page_footprint_velocity.hpp"
 #include "specialists/s6_timeliness_lead_streamer.hpp"
 #include "specialists/tuning_adaptive_lookahead.hpp"
 #include "specialists/tuning_bw_timeliness.hpp"
+#include "specialists/tuning_true_bw_l2_policy.hpp"
 #include "types.hpp"
 
 struct agent_l2c : public champsim::modules::prefetcher {
@@ -162,19 +164,21 @@ public:
         }
 
         // Called when an L2C line is evicted: catch unused prefetch fills immediately
-        void on_evict_l2(uint64_t evicted_cl, agent_l2c_ns::PcThrottleFilter& pc_filter) {
-            if (evicted_cl == 0) return;
+        uint16_t on_evict_l2(uint64_t evicted_cl, agent_l2c_ns::PcThrottleFilter& pc_filter) {
+            if (evicted_cl == 0) return 0u;
             const uint32_t tag = hash_cl(evicted_cl);
             for (size_t k = 0; k < RING_SIZE; ++k) {
                 const size_t idx = (static_cast<size_t>(head_) + RING_SIZE - 1u - k) & (RING_SIZE - 1u);
                 auto& slot = ring_[idx];
                 if (slot.state == 3u && slot.cl_tag == tag) {
+                    const uint16_t evicted_pc_sig = slot.pc_sig;
                     slot.state = 0u;
                     update_counter(slot.spec_id(), slot.bucket_id(), slot.bw_hi(), false);
-                    pc_filter.record_outcome(slot.pc_sig, false);
-                    break;
+                    pc_filter.record_outcome(evicted_pc_sig, false);
+                    return evicted_pc_sig;
                 }
             }
+            return 0u;
         }
 
         double precision(uint8_t spec_id, uint8_t bucket_id, bool bw_hi) const {
@@ -234,28 +238,31 @@ public:
     static constexpr size_t TUNING_STORAGE_BYTES =
         CreditTracker::TIMING_STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
-        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES;  // 1024 + 512 + 4096 + 64 = 5,696 bytes
+        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
+        agent_l2c_ns::TrueBwL2Policy::STORAGE_BYTES;  // 1024 + 512 + 4096 + 64 + 128 = 5,824 bytes
 
-    static_assert(TUNING_STORAGE_BYTES == 5696,
-                  "tuning_bw_timeliness addition must be exactly 5,696 bytes");
+    static_assert(TUNING_STORAGE_BYTES == 5824,
+                  "tuning storage addition must be exactly 5,824 bytes");
     static_assert(TUNING_STORAGE_BYTES <= 6144,
-                  "tuning_bw_timeliness addition exceeds 6 KB cap!");
+                  "tuning storage addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 4,160 + 32,768 + 30,784 + 12,304 + 7,296 = 107,872 bytes (105.3 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 128 + 4,160 + 32,768 + 30,784 + 18,752 + 12,304 + 7,296 = 126,752 bytes (123.78 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
         agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
         agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
+        agent_l2c_ns::TrueBwL2Policy::STORAGE_BYTES +
         agent_l2c_ns::AdaptiveLookaheadController::STORAGE_BYTES +
         agent_l2c_ns::PageDeltaSigSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PageBopSpatialSpecialist::STORAGE_BYTES +
+        agent_l2c_ns::RLTileOffsetSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PageFootprintVelocitySpecialist::STORAGE_BYTES +
         agent_l2c_ns::TimelinessLeadStreamer::STORAGE_BYTES;
 
-    static_assert(HW_STORAGE_BYTES == 107872,
+    static_assert(HW_STORAGE_BYTES == 126752,
                   "agent_l2c hardware state accounting mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
@@ -279,11 +286,13 @@ private:
     CreditTracker credit_{};
     agent_l2c_ns::PcThrottleFilter pc_filter_{};
     agent_l2c_ns::BwCongestionMonitor bw_mon_{};
+    agent_l2c_ns::TrueBwL2Policy bw_policy_{};
     agent_l2c_ns::AdaptiveLookaheadController lookahead_ctrl_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
     agent_l2c_ns::PageDeltaSigSpecialist s2_page_delta_sig_{};
     agent_l2c_ns::PageBopSpatialSpecialist s3_page_bop_spatial_{};
+    agent_l2c_ns::RLTileOffsetSpecialist s4_rl_tile_offset_{};
     agent_l2c_ns::PageFootprintVelocitySpecialist s5_page_footprint_velocity_{};
     agent_l2c_ns::TimelinessLeadStreamer s6_lead_streamer_{};
 
