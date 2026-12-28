@@ -352,14 +352,11 @@ public:
     }
 };
 
-struct Dpc4AutoRegister {
-    Dpc4AutoRegister() {
-        TaskRegistry::instance().register_task(
-            "dpc4", []() { return std::make_unique<Dpc4TaskPlugin>(); });
-    }
-};
-
-static Dpc4AutoRegister g_dpc4_register;
-
 }  // namespace
+
+void register_dpc4_task() {
+    TaskRegistry::instance().register_task(
+        "dpc4", []() { return std::make_unique<Dpc4TaskPlugin>(); });
+}
+
 }  // namespace agentopt

@@ -45,6 +45,7 @@ bool parse_kv(const std::string& arg, std::string& k, std::string& v) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    register_dpc4_task();
     if (argc < 2) {
         print_usage();
         return 1;

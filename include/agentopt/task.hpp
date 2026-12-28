@@ -45,4 +45,6 @@ private:
     std::map<std::string, Factory> factories_;
 };
 
+void register_dpc4_task();
+
 }  // namespace agentopt
