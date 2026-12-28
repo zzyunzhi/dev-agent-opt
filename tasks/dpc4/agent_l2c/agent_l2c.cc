@@ -43,6 +43,7 @@ void agent_l2c::prefetcher_initialize() {
     credit_.reset();
     s0_next_line_.reset();
     s1_ip_stride_.reset();
+    s3_crosspage_offset_.reset();
 
     if (const char* out = std::getenv("AGENTOPT_RESIDUAL_OUT")) {
         if (out[0] != '\0') {
@@ -88,10 +89,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     // 2. Specialists observe current access
     if (knobs_.enable_mask & (1u << 0)) s0_next_line_.observe(ev);
     if (knobs_.enable_mask & (1u << 1)) s1_ip_stride_.observe(ev);
+    if (knobs_.enable_mask & (1u << 3)) s3_crosspage_offset_.observe(ev);
 
     // 3. Gather candidate proposals from enabled specialists
     agent_l2c_ns::ProposalList proposals;
     if (knobs_.enable_mask & (1u << 1)) s1_ip_stride_.propose(ev, 1, proposals);
+    if (knobs_.enable_mask & (1u << 3)) s3_crosspage_offset_.propose(ev, 3, proposals);
     if (knobs_.enable_mask & (1u << 0)) s0_next_line_.propose(ev, 0, proposals);
 
     if (proposals.count == 0) return metadata_in;
@@ -133,9 +136,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     return metadata_in;
 }
 
-uint32_t agent_l2c::prefetcher_cache_fill(champsim::address, long, long,
+uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
                                           uint8_t, champsim::address evicted_addr,
                                           uint32_t metadata_in) {
+    if (knobs_.enable_mask & (1u << 3)) {
+        s3_crosspage_offset_.on_fill(addr.to<uint64_t>());
+    }
     if (probe_) {
         const bool in_roi = (get_retired_insts(0) >= static_cast<long long>(warmup_hint_));
         probe_->on_evict_unused(evicted_addr.to<uint64_t>() >> LOG2_BLOCK_SIZE, in_roi);
@@ -150,6 +156,8 @@ void agent_l2c::prefetcher_final_stats() {
         probe_->flush({
             agent_l2c_ns::NextLineSpecialist::NAME,
             agent_l2c_ns::IpStrideSpecialist::NAME,
+            "unused_s2",
+            agent_l2c_ns::CrossPageOffsetSpecialist::NAME,
         });
     }
 }
