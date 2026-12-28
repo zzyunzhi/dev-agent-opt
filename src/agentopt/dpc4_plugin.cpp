@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -266,10 +267,25 @@ public:
             env_prefix += "AGENTOPT_ENABLE_MASK=" + it->second + " ";
         }
 
+        // Launch optional LimitBW (800 MTPS) concurrently with FullBW to halve straggler latency
+        std::future<SingleRunMetrics> lim_future;
+        bool has_limitbw = false;
+        auto it_lim = cand.params.find("limitbw_binary");
+        if (it_lim != cand.params.end() && !it_lim->second.empty() &&
+            std::filesystem::exists(it_lim->second)) {
+            has_limitbw = true;
+            const std::string lim_bin = it_lim->second;
+            const std::string lim_prefix = tmp_dir + "/" + safe_id + "_limitbw";
+            lim_future = std::async(std::launch::async, [=]() {
+                return run_champsim_once(lim_bin, ex.uri, warmup, sim, lim_prefix, "", env_prefix);
+            });
+        }
+
         // Primary FullBW evaluation
         const auto full = run_champsim_once(
             cand.artifact_path, ex.uri, warmup, sim, tmp_dir + "/" + safe_id + "_fullbw", residual_path, env_prefix);
         if (!full.ok) {
+            if (has_limitbw) (void)lim_future.get();
             res.ok = false;
             res.error_message = full.err;
             return res;
@@ -285,12 +301,8 @@ public:
         const double l1_tot = full.l1d_useful + full.l1d_useless;
         res.metrics["l1d_pf_accuracy"] = l1_tot > 0 ? (full.l1d_useful / l1_tot) : 0.0;
 
-        // Optional paired LimitBW (800 MTPS) evaluation: official DPC4 geomean(FullBW, LimitBW)
-        auto it_lim = cand.params.find("limitbw_binary");
-        if (it_lim != cand.params.end() && !it_lim->second.empty() &&
-            std::filesystem::exists(it_lim->second)) {
-            const auto lim = run_champsim_once(
-                it_lim->second, ex.uri, warmup, sim, tmp_dir + "/" + safe_id + "_limitbw", "", env_prefix);
+        if (has_limitbw) {
+            const auto lim = lim_future.get();
             if (!lim.ok) {
                 res.ok = false;
                 res.error_message = "LimitBW failed: " + lim.err;

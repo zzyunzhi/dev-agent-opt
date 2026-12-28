@@ -57,9 +57,9 @@ def run_eval(cand_id, fullbw, limitbw, split, warmup, sim, threads,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--warmup", type=int, default=5000000)
-    ap.add_argument("--sim", type=int, default=15000000)
-    ap.add_argument("--threads", type=int, default=9)
+    ap.add_argument("--warmup", type=int, default=1500000)
+    ap.add_argument("--sim", type=int, default=3500000)
+    ap.add_argument("--threads", type=int, default=7)
     args = ap.parse_args()
 
     # Clear old scoreboard/ledger only when initializing fresh baseline run
