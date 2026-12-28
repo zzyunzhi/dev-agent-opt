@@ -30,14 +30,37 @@ public:
 
         // Update delayed page-level oracle for previous accesses on this 4KB page
         auto& pg = page_hist_[ev.page];
+        pg.touched_mask |= (uint64_t{1} << (ev.page_offset & 63u));
+        if (!ev.cache_hit) ++pg.misses;
         if (!pg.recent_offsets.empty()) {
             const uint32_t prev_off = pg.recent_offsets.back();
             const int32_t pd = static_cast<int32_t>(ev.page_offset) - static_cast<int32_t>(prev_off);
-            if (pd != 0) ++pg.page_delta_counts[pd];
+            if (pd != 0) {
+                ++pg.page_delta_counts[pd];
+                ++global_page_deltas_[pd];
+                if (!ev.cache_hit) ++global_miss_page_deltas_[pd];
+                ++total_intra_page_transitions_;
+                if (!ev.cache_hit) ++total_intra_page_miss_transitions_;
+                if (ev.ip == 0 && !ev.cache_hit) ++zero_pc_intra_page_misses_;
+            }
+            // Lookahead 2-4 within the same 4KB page
+            for (size_t k = 0; k + 1 < pg.recent_offsets.size(); ++k) {
+                const int32_t d2 = static_cast<int32_t>(ev.page_offset) - static_cast<int32_t>(pg.recent_offsets[k]);
+                if (d2 != 0 && !ev.cache_hit) ++global_miss_page_lookahead_[d2];
+            }
         }
         pg.recent_offsets.push_back(ev.page_offset);
-        if (pg.recent_offsets.size() > 8) pg.recent_offsets.pop_front();
-        if (page_hist_.size() > 16384) page_hist_.clear();
+        if (pg.recent_offsets.size() > 6) pg.recent_offsets.pop_front();
+        if (page_hist_.size() > 16384) {
+            for (const auto& [_, pst] : page_hist_) {
+                if (pst.misses > 0) {
+                    const uint32_t pop = static_cast<uint32_t>(__builtin_popcountll(pst.touched_mask));
+                    page_density_sum_ += pop;
+                    ++page_density_count_;
+                }
+            }
+            page_hist_.clear();
+        }
 
         auto& st = pc_stats_[ev.ip];
         ++st.accesses;
@@ -124,13 +147,13 @@ public:
             const double avg_bw = st.accesses > 0 ? (static_cast<double>(st.last_bw_sum) / st.accesses) : 0.0;
             const double avg_gap = st.gap_count > 0 ? (static_cast<double>(st.gap_sum) / st.gap_count) : 0.0;
 
-            // Classify dominant pattern
+            // Classify dominant pattern (never recommend physical cross-page prefetching at L2C!)
             auto top_deltas = top_n_map(st.oracle_next_deltas, 5);
             std::string pattern = "irregular_or_large";
             std::string category = "uncovered_pc_miss";
-            if (cross_pct > 55.0) {
-                pattern = "cross_page_heavy";
-                category = "page_cross_miss";
+            if (pc == 0) {
+                pattern = "anonymous_zero_pc_stream";
+                category = "zero_pc_l2_miss";
             } else if (!top_deltas.empty() && st.total_transitions > 0) {
                 const double top1_share = static_cast<double>(top_deltas[0].second) / st.total_transitions;
                 if (top1_share > 0.60) pattern = "dominant_stride";
@@ -185,7 +208,51 @@ public:
                 << "\",\"oracle\":\"" << esc(ora.str()) << "\"}\n";
         }
 
-        // 2. Specialist useless / late pollution records
+        // 2. Intra-4KB-page spatial & per-page delta oracle summary (crucial for L2C physical-page prefetching!)
+        if (total_intra_page_miss_transitions_ >= 200) {
+            uint64_t dsum = page_density_sum_;
+            uint64_t dcnt = page_density_count_;
+            for (const auto& [_, pst] : page_hist_) {
+                if (pst.misses > 0) {
+                    dsum += static_cast<uint64_t>(__builtin_popcountll(pst.touched_mask));
+                    ++dcnt;
+                }
+            }
+            const double avg_lines_per_page = dcnt > 0 ? (static_cast<double>(dsum) / dcnt) : 0.0;
+            const double zero_pc_pct = 100.0 * static_cast<double>(zero_pc_intra_page_misses_) /
+                                       static_cast<double>(total_intra_page_miss_transitions_);
+            auto top_pd = top_n_map(global_miss_page_deltas_, 8);
+            auto top_la = top_n_map(global_miss_page_lookahead_, 6);
+
+            std::ostringstream sum, cur, ora;
+            sum << "intra_4KB_page_misses=" << total_intra_page_miss_transitions_
+                << " (zero_pc_share=" << std::fixed << std::setprecision(1) << zero_pc_pct << "%)"
+                << " avg_unique_lines_per_missed_4KB_page=" << std::setprecision(1) << avg_lines_per_page << "/64"
+                << " bw_miss_quartiles=[" << bw_misses_[0] << "," << bw_misses_[1] << ","
+                << bw_misses_[2] << "," << bw_misses_[3] << "]";
+            cur << "top_same_page_miss_deltas={";
+            for (size_t j = 0; j < top_pd.size(); ++j) {
+                if (j) cur << ",";
+                cur << top_pd[j].first << ":" << top_pd[j].second;
+            }
+            cur << "}";
+            ora << "same_page_lookahead_2_6_deltas={";
+            for (size_t j = 0; j < top_la.size(); ++j) {
+                if (j) ora << ",";
+                ora << top_la[j].first << ":" << top_la[j].second;
+            }
+            ora << "}";
+
+            ofs << "{\"category\":\"intra_page_spatial_miss\""
+                << ",\"impact\":" << total_intra_page_miss_transitions_
+                << ",\"pc\":\"page_oracle\""
+                << ",\"pattern\":\"intra_4kb_page\""
+                << ",\"summary\":\"" << esc(sum.str())
+                << "\",\"current\":\"" << esc(cur.str())
+                << "\",\"oracle\":\"" << esc(ora.str()) << "\"}\n";
+        }
+
+        // 3. Specialist useless / late pollution records
         for (const auto& [key, bs] : bucket_stats_) {
             if (bs.issued < 200) continue;
             const uint8_t sid = static_cast<uint8_t>((key >> 8) & 0xFF);
@@ -243,6 +310,8 @@ private:
     };
 
     struct PageStat {
+        uint64_t touched_mask = 0;
+        uint64_t misses = 0;
         std::deque<uint32_t> recent_offsets;
         std::unordered_map<int32_t, uint64_t> page_delta_counts;
     };
@@ -278,10 +347,18 @@ private:
 
     std::string out_path_;
     uint64_t roi_accesses_ = 0;
+    uint64_t total_intra_page_transitions_ = 0;
+    uint64_t total_intra_page_miss_transitions_ = 0;
+    uint64_t zero_pc_intra_page_misses_ = 0;
+    uint64_t page_density_sum_ = 0;
+    uint64_t page_density_count_ = 0;
     std::array<uint64_t, 4> bw_accesses_{};
     std::array<uint64_t, 4> bw_misses_{};
     std::unordered_map<uint64_t, PcStat> pc_stats_;
     std::unordered_map<uint64_t, PageStat> page_hist_;
+    std::unordered_map<int32_t, uint64_t> global_page_deltas_;
+    std::unordered_map<int32_t, uint64_t> global_miss_page_deltas_;
+    std::unordered_map<int32_t, uint64_t> global_miss_page_lookahead_;
     std::unordered_map<uint32_t, BucketStat> bucket_stats_;
     std::unordered_map<uint64_t, uint32_t> inflight_;
 };

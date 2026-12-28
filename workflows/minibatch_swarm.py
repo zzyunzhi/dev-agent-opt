@@ -30,6 +30,7 @@ BASELINE_GATE = float(args.get("baseline_gate", 1.0))
 CURRENT_MINE = float(args.get("current_mine", 1.0))
 CURRENT_GATE = float(args.get("current_gate", 1.0))
 CURRENT_STORAGE_BYTES = int(args.get("current_storage_bytes", 14864))
+PRIOR_LESSONS = str(args.get("prior_lessons", ""))
 MINER_MODEL = str(args.get("miner_model", "flash_lite"))
 CODER_MODEL = str(args.get("coder_model", "inherit"))
 
@@ -161,11 +162,13 @@ Inspect ONLY this single minibatch of concrete L2 miss / pollution / latency res
 ```
 
 Identify 2 to 4 concrete, GENERAL (non-trace-specific, no hardcoded PCs or workload names!) hardware access patterns or failure mechanisms shown in the data above.
+CRITICAL HARDWARE INVARIANT: In DPC-4 ChampSim, L2C uses RANDOMIZED PHYSICAL ADDRESSES (`virtual_prefetch: false`, `randomization: 1`). NEVER propose crossing a 4 KB physical page boundary (`(pf_cl_addr >> 6) != ev.page`)—adjacent physical pages belong to unrelated random frames! Focus strictly on INTRA-4KB-PAGE prefetching (e.g., per-page bidirectional streams, multi-delta signatures SPP/VLDP within a 4KB page, Best-Offset / Sandbox learning within a 4KB page, spatial footprint bitmasks SMS/Bingo/DSPatch within a 4KB page, zero-PC `ip == 0` per-page tracking, timeliness, and BW-aware degree/LLC-fill control).
 Look carefully at:
-- `oracle_next_deltas` and `lookahead_2_4_deltas` (what deltas actually occurred next, e.g. multi-delta cycles, negative strides, non-unit strides, variable offsets, spatial footprints within a 4KB page, pointer/irregular clusters)
-- `cross_page` percentage (misses crossing 4KB page boundaries — note physical vs virtual page limits, stream/page-transition detection, or intra-page spatial correlation)
+- `top_same_page_miss_deltas`, `same_page_lookahead_2_6_deltas`, and `avg_unique_lines_per_missed_4KB_page`
+- `zero_pc_l2_miss` (`ip == 0` accesses come from L1D prefetches/writebacks and are invisible to IP-indexed tables—they need PAGE-indexed tracking!)
+- `oracle_next_deltas` and `lookahead_2_4_deltas` (negative strides, multi-delta cycles, variable offsets strictly within the same 4KB page)
 - `avg_bw` and `useless_pollution_bucket` / `late_prefetch_bucket` (timeliness vs bandwidth throttling under 800 MTPS LimitBW!)
-- Never propose a rule hardcoded to a PC address or trace name. Propose clean, bounded-storage (<32 KB) hardware table / state-machine ideas.
+- Never propose a rule hardcoded to a PC address or trace name. Propose clean, bounded-storage (<48 KB) hardware table / state-machine ideas.
 
 Return your structured analysis via the `finish` tool."""
 
@@ -192,7 +195,12 @@ reducer_prompt = f"""You are the Lead Systems Architect aggregating minibatch fa
 
 Goal: Beat the official DPC-4 L2C baseline (Pythia RL) on BOTH FullBW (4800 MTPS) and LimitBW (800 MTPS) geometric mean IPC, strictly within the 128 KB L2C hardware cap (remaining budget: {remaining_kb:.1f} KB).
 Current Train-Mine combined IPC: {CURRENT_MINE:.5f} (Pythia baseline: {BASELINE_MINE:.5f}).
+Current Train-Gate combined IPC: {CURRENT_GATE:.5f} (Pythia baseline: {BASELINE_GATE:.5f}).
 Existing specialists: {existing_specialists}.
+Prior round lessons (do NOT repeat rejected mistakes):
+{PRIOR_LESSONS or "(none yet)"}
+
+CRITICAL ARCHITECTURAL INVARIANT: L2C in DPC-4 runs on RANDOMIZED PHYSICAL ADDRESSES (`virtual_prefetch: false`, `randomization: 1`). Every proposed L2C prefetch MUST enforce `(pf_cl_addr >> 6) == ev.page` (strictly within the same 4 KB physical page). NEVER propose physical cross-page prefetching!
 
 Here is current `agent_l2c.h`:
 ```cpp
@@ -274,9 +282,10 @@ Proposal to implement:
 Strict rules:
 1. Work ONLY inside `{wt_dir}`. DO NOT touch `{REPO}` main worktree or inspect `train_gate` or `held_out_test` traces!
 2. You may ONLY evaluate on `train_mine` traces. NEVER run `train_gate` or `held_out_test`.
-3. Keep all hardware tables fixed-size (`std::array`), `O(1)` lookup, exact honest `STORAGE_BYTES` accounting (include tag/valid/lru/data bits honestly), and update `HW_STORAGE_BYTES` in `agent_l2c.h` so `static_assert(HW_STORAGE_BYTES <= 131072)` passes.
-4. Keep `ResidualProbe` strictly out-of-band (never read from `probe_` in any specialist!). Also register your new specialist's name in `probe_->flush(...)` in `prefetcher_final_stats()`.
-5. Build your candidate binaries with:
+3. CRITICAL HARDWARE INVARIANT: L2C uses RANDOMIZED PHYSICAL ADDRESSES (`virtual_prefetch: false`, `randomization: 1`). EVERY emitted L2C prefetch MUST satisfy `(pf_cl_addr >> 6) == ev.page` (strictly within the same 4 KB physical page — NEVER cross a 4 KB page boundary!).
+4. Keep all hardware tables fixed-size (`std::array`), `O(1)` lookup, exact honest `STORAGE_BYTES` accounting (include tag/valid/lru/data bits honestly), and update `HW_STORAGE_BYTES` in `agent_l2c.h` so `static_assert(HW_STORAGE_BYTES <= 131072)` passes.
+5. Inspect `{wt_dir}/tasks/dpc4/agent_l2c/agent_l2c.h` and `agent_l2c.cc` first so your new specialist integrates cleanly with existing `CreditTracker`, `BwTimelinessController`, and `probe_->flush(...)`. Keep `ResidualProbe` strictly out-of-band!
+6. Build your candidate binaries with:
    `{BUILD_SH} {wt_dir}/tasks/dpc4/agent_l2c {tag} {out_bin_dir}`
 6. Evaluate your candidate ONLY on `train_mine` with:
    `{CLI} eval --task dpc4 --manifest {MANIFEST} --split train_mine --candidate-id {tag} --artifact {fullbw_bin} --branch {branch} --threads {CODER_THREADS} --param limitbw_binary={limitbw_bin} --opt warmup={WARMUP} --opt sim={SIM}`
@@ -312,7 +321,7 @@ async def run_coders(scope):
     log("Coder tokens used:", tokens_used(scope)["total_tokens"])
     return res
 
-coder_results = await with_budget(run_coders, max_tokens=8_000_000, max_agents=len(branch_specs) + 1, max_seconds=2400)
+coder_results = await with_budget(run_coders, max_tokens=30_000_000, max_agents=len(branch_specs) + 1, max_seconds=2400)
 
 # ---------------- Phase 5: Blind Automated Train-Gate Evaluation ----------------
 phase(f"{ROUND_ID}: Blind Train-Gate Evaluation & Scoreboard Logging")
