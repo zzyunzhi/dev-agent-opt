@@ -7,7 +7,7 @@
 namespace agent_l2c_ns {
 
 static constexpr size_t DPC4_L2C_BUDGET_BYTES = 131072;  // Official DPC-4 L2C cap: 128 KB
-static constexpr size_t MAX_PROPOSALS = 24;
+static constexpr size_t MAX_PROPOSALS = 32;
 
 struct AccessEvent {
     uint64_t addr = 0;         // byte address
@@ -44,6 +44,25 @@ struct ProposalList {
         for (size_t i = 0; i < count; ++i) {
             if (items[i].pf_cl_addr == pf_cl_addr) {
                 if (priority > items[i].priority) {
+                    items[i].priority = priority;
+                    items[i].fill_l2 = items[i].fill_l2 || fill_l2;
+                }
+                return false;
+            }
+        }
+        items[count++] = {pf_cl_addr, specialist_id, bucket_id, fill_l2, priority};
+        return true;
+    }
+
+    // Deduplicate only within the same specialist_id so RL candidates compete fairly
+    // in credit-ranked arbitration without modifying cross-specialist merging for s2/s3/s5/s6.
+    bool push_distinct_spec(uint64_t pf_cl_addr, uint8_t specialist_id, uint8_t bucket_id,
+                            bool fill_l2 = true, uint8_t priority = 128) {
+        if (count >= MAX_PROPOSALS || pf_cl_addr == 0) return false;
+        for (size_t i = 0; i < count; ++i) {
+            if (items[i].pf_cl_addr == pf_cl_addr && items[i].specialist_id == specialist_id) {
+                if (priority > items[i].priority) {
+                    items[i].bucket_id = bucket_id;
                     items[i].priority = priority;
                     items[i].fill_l2 = items[i].fill_l2 || fill_l2;
                 }

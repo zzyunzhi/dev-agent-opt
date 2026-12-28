@@ -14,6 +14,7 @@
 #include "specialists/s1_ip_stride.hpp"
 #include "specialists/s2_page_delta_sig.hpp"
 #include "specialists/s3_page_bop_spatial.hpp"
+#include "specialists/s4_rl_tile_offset.hpp"
 #include "specialists/s5_page_footprint_velocity.hpp"
 #include "specialists/s6_timeliness_lead_streamer.hpp"
 #include "specialists/tuning_adaptive_lookahead.hpp"
@@ -246,7 +247,7 @@ public:
                   "tuning storage addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 128 + 4,160 + 32,768 + 30,784 + 12,304 + 7,296 = 108,000 bytes (105.5 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 128 + 4,160 + 32,768 + 30,784 + 18,752 + 12,304 + 7,296 = 126,752 bytes (123.78 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
@@ -257,10 +258,11 @@ public:
         agent_l2c_ns::AdaptiveLookaheadController::STORAGE_BYTES +
         agent_l2c_ns::PageDeltaSigSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PageBopSpatialSpecialist::STORAGE_BYTES +
+        agent_l2c_ns::RLTileOffsetSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PageFootprintVelocitySpecialist::STORAGE_BYTES +
         agent_l2c_ns::TimelinessLeadStreamer::STORAGE_BYTES;
 
-    static_assert(HW_STORAGE_BYTES == 108000,
+    static_assert(HW_STORAGE_BYTES == 126752,
                   "agent_l2c hardware state accounting mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
@@ -290,6 +292,7 @@ private:
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
     agent_l2c_ns::PageDeltaSigSpecialist s2_page_delta_sig_{};
     agent_l2c_ns::PageBopSpatialSpecialist s3_page_bop_spatial_{};
+    agent_l2c_ns::RLTileOffsetSpecialist s4_rl_tile_offset_{};
     agent_l2c_ns::PageFootprintVelocitySpecialist s5_page_footprint_velocity_{};
     agent_l2c_ns::TimelinessLeadStreamer s6_lead_streamer_{};
 

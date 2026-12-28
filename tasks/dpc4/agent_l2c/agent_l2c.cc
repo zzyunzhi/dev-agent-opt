@@ -48,6 +48,7 @@ void agent_l2c::prefetcher_initialize() {
     s1_ip_stride_.reset();
     s2_page_delta_sig_.reset();
     s3_page_bop_spatial_.reset();
+    s4_rl_tile_offset_.reset();
     s5_page_footprint_velocity_.reset();
     s6_lead_streamer_.reset();
 
@@ -93,6 +94,11 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     credit_.on_demand(cl_addr, now_cycle, cache_hit != 0, useful_prefetch,
                       bw_mon_.avg_fill_lat(), pc_filter_);
     bw_policy_.on_demand(ev.ip, cache_hit != 0, useful_prefetch);
+    const bool s4_enabled =
+        (knobs_.enable_mask & (1u << agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID)) != 0u;
+    if (s4_enabled) {
+        s4_rl_tile_offset_.on_demand(ev, bw_mon_.avg_fill_lat());
+    }
 
     // Out-of-band residual probe (only active on train_mine; NEVER read by prefetcher!)
     const long long retired = get_retired_insts(0);
@@ -147,6 +153,21 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
+    std::array<agent_l2c_ns::RLTileOffsetSpecialist::Candidate, 6> s4_cands{};
+    size_t n_s4 = 0;
+    size_t s4_hiconf_emitted = 0;
+    if (s4_enabled) {
+        n_s4 = s4_rl_tile_offset_.operate(ev, bw_mon_.avg_fill_lat(), s4_cands);
+        for (size_t i = 0; i < n_s4; ++i) {
+            const auto& c = s4_cands[i];
+            if (c.pf_cl_addr == 0 || (c.pf_cl_addr >> 6) != ev.page) continue;
+            if ((c.bucket_id & 1u) != 0u) ++s4_hiconf_emitted;
+            spatial_proposals.push_distinct_spec(c.pf_cl_addr,
+                                                 agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID,
+                                                 c.bucket_id, c.fill_l2, c.priority);
+        }
+    }
+
     size_t s5_hiconf_emitted = 0;
     const bool s5_enabled = (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) != 0u;
     if (s5_enabled) {
@@ -198,6 +219,14 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             if (spec_id <= 1u) pc_filter_.on_issue(ev.ip);
             credit_.record_issue(pf_cl, spec_id, bucket_id, bw_hi, fill_l2,
                                  tracked_pc_sig, now_cycle, pc_filter_);
+            if (s4_enabled && spec_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID) {
+                for (size_t i = 0; i < n_s4; ++i) {
+                    if (s4_cands[i].pf_cl_addr == pf_cl) {
+                        s4_rl_tile_offset_.on_issue_confirmed(s4_cands[i], now_cycle, fill_l2);
+                        break;
+                    }
+                }
+            }
             if (s5_enabled) s5_page_footprint_velocity_.mark_prefetched(pf_cl);
             if (s6_enabled) {
                 s6_lead_streamer_.mark_prefetched(ev.page, static_cast<uint8_t>(pf_cl & 63u));
@@ -387,6 +416,9 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                 (p.bucket_id & 1u) != 0u &&
                 credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
                 dec_prec = std::max(prec, 0.52);
+            } else if (p.specialist_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID &&
+                       credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
+                dec_prec = ((p.bucket_id & 1u) != 0u) ? 0.72 : 0.55;
             } else if ((p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
                         p.specialist_id == agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID) &&
                        credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
@@ -413,8 +445,13 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         if ((s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) && bw_pressure <= 1u) {
             max_spatial = std::max<uint8_t>(max_spatial, 6u);
         }
+        if (s4_hiconf_emitted > 0) {
+            max_spatial = std::max<uint8_t>(max_spatial, (bw >= 12u) ? 4u : 6u);
+        }
         if (ip_stride_matched) {
-            if (s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) {
+            if (s4_hiconf_emitted > 0) {
+                max_spatial = std::min<uint8_t>(max_spatial, (bw >= 12u) ? 2u : 4u);
+            } else if (s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0) {
                 max_spatial = (bw_pressure >= 2u) ? std::min<uint8_t>(max_spatial, 1u)
                                                   : std::min<uint8_t>(max_spatial, 4u);
             } else {
@@ -432,7 +469,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             if (!ip_stride_matched) {
                 loop_cap = std::max<uint8_t>(max_spatial, high_acc_cap);
             } else if (s1_issued < high_acc_cap &&
-                       (s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0)) {
+                       (s4_hiconf_emitted > 0 || s5_hiconf_emitted > 0 || s6_hiconf_emitted > 0)) {
                 loop_cap = std::max<uint8_t>(max_spatial,
                                              static_cast<uint8_t>(high_acc_cap - s1_issued));
             }
@@ -455,12 +492,13 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             }
 
             if (bw_pressure >= 2u && sp_issued >= max_spatial) {
-                const bool is_cold_hiconf_s56 =
+                const bool is_cold_hiconf_s456 =
                     raw_samples < 16u &&
-                    (p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
+                    (p.specialist_id == agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID ||
+                     p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
                      p.specialist_id == agent_l2c_ns::TimelinessLeadStreamer::SPEC_ID) &&
                     ((p.bucket_id & 1u) != 0u);
-                if (r.decision_prec < 0.75 || (eff_p_samples < 16u && !is_cold_hiconf_s56)) {
+                if (r.decision_prec < 0.75 || (eff_p_samples < 16u && !is_cold_hiconf_s456)) {
                     continue;
                 }
             }
@@ -643,6 +681,10 @@ uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
     if (unused_pc_sig != 0u) {
         bw_policy_.on_unused_evict_pc_sig(unused_pc_sig);
     }
+    if (knobs_.enable_mask & (1u << agent_l2c_ns::RLTileOffsetSpecialist::SPEC_ID)) {
+        s4_rl_tile_offset_.on_cache_fill(fill_cl, prefetch != 0, now_cycle);
+        s4_rl_tile_offset_.on_evict_l2(evicted_cl);
+    }
     if (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) {
         s5_page_footprint_velocity_.on_evict_l2(evicted_cl);
     }
@@ -668,7 +710,7 @@ void agent_l2c::prefetcher_final_stats() {
             agent_l2c_ns::IpStrideSpecialist::NAME,
             agent_l2c_ns::PageDeltaSigSpecialist::NAME,
             agent_l2c_ns::PageBopSpatialSpecialist::NAME,
-            "reserved_s4",
+            agent_l2c_ns::RLTileOffsetSpecialist::NAME,
             agent_l2c_ns::PageFootprintVelocitySpecialist::NAME,
             agent_l2c_ns::TimelinessLeadStreamer::NAME,
         });
