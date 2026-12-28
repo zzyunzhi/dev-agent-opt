@@ -1,0 +1,13 @@
+build/
+third_party/
+data/traces/
+artifacts/
+*.o
+*.d
+*.a
+*.dylib
+*.xz
+*.gz
+.DS_Store
+__pycache__/
+*.pyc
