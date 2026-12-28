@@ -1,0 +1,18 @@
+{
+  "candidate": "r6_l2c_s6_s5_timeliness_polluti",
+  "branch": "exp/r6-l2c-s6_s5_timeliness_polluti",
+  "commit": "5598186",
+  "split": "train_gate_v2",
+  "storage_bytes": 126752,
+  "warmup_1c": 5000000,
+  "sim_1c": 20000000,
+  "warmup_4c": 1000000,
+  "sim_4c": 4000000,
+  "fullbw_geomean_ratio": 1.0117387475935864,
+  "limitbw_geomean_ratio": 1.0034132012070842,
+  "mc_harmonic_speedup_ratio": 1.0123276996969055,
+  "mc_weighted_speedup_ratio": 1.0144444627078546,
+  "dpc4_3track_geomean": 1.009151657607279,
+  "current_3track": 1.0082,
+  "decision": "PROMOTE"
+}
