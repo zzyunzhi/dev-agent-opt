@@ -220,9 +220,9 @@ Here are ALL minibatch analyst findings:
 
 Select EXACTLY {MAX_PROPOSALS} distinct, ORTHOGONAL, high-impact C++ prefetcher improvements to test on separate git branches in parallel.
 Rules:
-1. Prioritize mechanisms recurring across MULTIPLE distinct workload families (SPEC17 + Graph/Ligra). Discard single-trace flukes.
-2. Each proposal must be genuinely different from the others (e.g., one spatial/signature/delta-correlation specialist, one complex/multi-stride or offset-table specialist, one timeliness/cross-page/BW-aware gating or LLC-fill routing upgrade).
-3. Respect the remaining budget ({remaining_kb:.1f} KB) with exact hardware byte accounting (`STORAGE_BYTES`) so `static_assert(HW_STORAGE_BYTES <= 131072)` passes cleanly.
+1. Prioritize mechanisms recurring across MULTIPLE distinct workload suites/families (`SPEC17`, `Graph`, `ai-ml`, `gtrace_v2`). Discard single-trace flukes.
+2. Each proposal must be genuinely different from the others — you may propose new intra-4KB-page specialist headers (`s4_*.hpp`, etc.) AND/OR architectural upgrades to inter-specialist arbitration, credit/timeliness control, BW throttling, or refactoring/compacting existing specialists (`s0`..`s3`) to unlock higher performance within the 128 KB L2C budget!
+3. Respect the total 128 KB L2C cap (`HW_STORAGE_BYTES <= 131072`, currently {CURRENT_STORAGE_BYTES} bytes, remaining {remaining_kb:.1f} KB — or free bytes by compacting existing tables if needed) with exact honest `static_assert` byte accounting.
 4. Keep every specialist fast (`O(1)` lookup per L2 access, fixed-size `std::array` tables, zero heap allocations on hot path) so ChampSim stays fast.
 5. Give each proposal a clean lowercase alphanumeric slug (e.g. `delta_sig`, `spatial_region`, `bw_timeliness`) and a filename `sN_<slug>.hpp` (or `tuning_<slug>` if modifying `agent_l2c.cc` gating/credit logic).
 
@@ -327,7 +327,7 @@ async def run_coders(scope):
     log("Coder tokens used:", tokens_used(scope)["total_tokens"])
     return res
 
-coder_results = await with_budget(run_coders, max_tokens=30_000_000, max_agents=len(branch_specs) + 1, max_seconds=2400)
+coder_results = await with_budget(run_coders, max_tokens=40_000_000, max_agents=len(branch_specs) + 1, max_seconds=7200)
 
 # ---------------- Phase 5: Blind Automated Train-Gate Evaluation ----------------
 phase(f"{ROUND_ID}: Blind Train-Gate Evaluation & Scoreboard Logging")
