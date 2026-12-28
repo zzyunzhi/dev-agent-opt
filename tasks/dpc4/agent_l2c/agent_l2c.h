@@ -11,6 +11,7 @@
 #include "residual_probe.hpp"
 #include "specialists/s0_next_line.hpp"
 #include "specialists/s1_ip_stride.hpp"
+#include "specialists/s2_delta_sig.hpp"
 #include "types.hpp"
 
 struct agent_l2c : public champsim::modules::prefetcher {
@@ -108,7 +109,8 @@ public:
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
-        agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES;
+        agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
+        agent_l2c_ns::DeltaSigSpecialist::STORAGE_BYTES;
 
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
@@ -132,6 +134,7 @@ private:
     CreditTracker credit_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
+    agent_l2c_ns::DeltaSigSpecialist s2_delta_sig_{};
 
     // Out-of-band diagnostic probe (null during train_gate & held_out_test!)
     std::unique_ptr<agent_l2c_ns::ResidualProbe> probe_;
