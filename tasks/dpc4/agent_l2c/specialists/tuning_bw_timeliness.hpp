@@ -43,7 +43,7 @@ public:
         return tag;
     }
 
-    // Pack 10-bit table index + 6-bit tag check into 16 bits for CreditTracker::RingEntry
+    // Pack 10-bit table index + 6-bit tag check into 16 bits for CreditTracker::CreditEntry
     static uint16_t encode_pc_sig(uint64_t ip) {
         if (ip == 0) return 0;
         const uint32_t h = hash_pc(ip);
@@ -83,6 +83,21 @@ public:
         }
         if (is_useful) ++e.useful;
         else ++e.useless;
+    }
+
+    // Periodic half-life aging: every 128 accesses decay 1 of 1,024 entries
+    // (full table decays by 1 half-life every 131,072 accesses = ~3M-5M insts).
+    void periodic_decay(uint64_t access_seq) {
+        if ((access_seq & 127u) != 0u) return;
+        const size_t idx = static_cast<size_t>((access_seq >> 7) & (NUM_ENTRIES - 1u));
+        auto& e = pc_filter_[idx];
+        if (e.pc_tag != 0u) {
+            e.useful = static_cast<uint8_t>(e.useful >> 1);
+            e.useless = static_cast<uint8_t>(e.useless >> 1);
+            if (e.useful == 0u && e.useless == 0u) {
+                e.pc_tag = 0u;
+            }
+        }
     }
 
     bool is_throttled(uint64_t ip) const {
