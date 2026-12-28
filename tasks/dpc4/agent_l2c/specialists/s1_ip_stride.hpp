@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -68,23 +69,58 @@ public:
         }
     }
 
-    void propose(const AccessEvent& ev, uint8_t spec_id, ProposalList& out) const {
+    void propose(const AccessEvent& ev, uint8_t spec_id, ProposalList& out,
+                 uint8_t min_conf = 2, uint8_t lookahead_b1 = 1,
+                 uint8_t lookahead_b2 = 1, uint8_t bw_pressure = 0) const {
         const size_t set_idx = (ev.ip >> 2) & (SETS - 1);
         const uint32_t tag = static_cast<uint32_t>((ev.ip >> 10) & 0xFFFFu);
         const auto& set = table_[set_idx];
 
         for (size_t w = 0; w < WAYS; ++w) {
             const auto& e = set[w];
-            if (e.tag == tag && e.stride != 0 && e.conf >= 2) {
-                const uint8_t degree = (e.conf >= 5 && ev.dram_bw < 10) ? 3 : 2;
-                const uint8_t bucket = (e.conf >= 5) ? 2 : 1;
-                for (uint8_t d = 1; d <= degree; ++d) {
-                    const int64_t target = static_cast<int64_t>(ev.cl_addr) + static_cast<int64_t>(e.stride) * d;
-                    if (target <= 0) break;
-                    const uint64_t tgt_cl = static_cast<uint64_t>(target);
-                    // Stay within same 4 KB page for L2 physical safety
-                    if ((tgt_cl >> 6) != ev.page) break;
-                    out.push(tgt_cl, spec_id, bucket, true, static_cast<uint8_t>(180 - d * 10));
+            if (e.tag == tag && e.stride != 0 && e.conf >= min_conf) {
+                const bool hi_conf = (e.conf >= 5);
+                const uint8_t bucket = hi_conf ? 2 : 1;
+                const uint8_t la = hi_conf ? lookahead_b2 : lookahead_b1;
+                uint8_t max_d = (hi_conf && bw_pressure <= 1 && ev.dram_bw < 10) ? 3 : 2;
+                if (la >= 2) {
+                    if (bw_pressure == 0) {
+                        // Scale lookahead reach up to 4 (med conf) / 8 (hi conf) on unloaded FullBW
+                        max_d = static_cast<uint8_t>(hi_conf ? std::min<uint8_t>(8, static_cast<uint8_t>(la * 2u))
+                                                             : std::min<uint8_t>(4, la + 1));
+                    } else if (bw_pressure == 1) {
+                        max_d = static_cast<uint8_t>(hi_conf ? std::min<uint8_t>(6, la + 2)
+                                                             : std::min<uint8_t>(4, la + 1));
+                    } else {
+                        // LimitBW congestion guard: cap lookahead strictly at 2
+                        max_d = 2;
+                    }
+                } else if (bw_pressure >= 3) {
+                    max_d = hi_conf ? 2 : 1;
+                }
+
+                // When timeliness scaling is active (la >= 2), prioritize the leading edge
+                // (addr + stride * max_d) so even small degree caps hide memory latency.
+                if (la >= 2) {
+                    for (uint8_t d = max_d; d >= 1; --d) {
+                        const int64_t target =
+                            static_cast<int64_t>(ev.cl_addr) + static_cast<int64_t>(e.stride) * d;
+                        if (target <= 0) continue;
+                        const uint64_t tgt_cl = static_cast<uint64_t>(target);
+                        if ((tgt_cl >> 6) != ev.page) continue;
+                        const uint8_t prio = static_cast<uint8_t>(184 - (max_d - d) * 8);
+                        out.push(tgt_cl, spec_id, bucket, true, prio);
+                    }
+                } else {
+                    for (uint8_t d = 1; d <= max_d; ++d) {
+                        const int64_t target =
+                            static_cast<int64_t>(ev.cl_addr) + static_cast<int64_t>(e.stride) * d;
+                        if (target <= 0) break;
+                        const uint64_t tgt_cl = static_cast<uint64_t>(target);
+                        // Stay within same 4 KB page for L2 physical safety
+                        if ((tgt_cl >> 6) != ev.page) break;
+                        out.push(tgt_cl, spec_id, bucket, true, static_cast<uint8_t>(180 - d * 10));
+                    }
                 }
                 return;
             }
