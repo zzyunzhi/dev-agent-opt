@@ -1,0 +1,62 @@
+{
+  "round_id": "r7",
+  "target_level": "l1d",
+  "gate_split": "train_gate_v2",
+  "baseline_mine": 0.922696,
+  "baseline_gate": 1.09353,
+  "current_mine": 0.945643,
+  "current_gate": 1.119776,
+  "results": [
+    {
+      "branch": "exp/r7-l1d-l1d_xpage_stream",
+      "commit": "f79a26db4bc045ee07259f07693283132dd11e3f",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r7_l1d_l1d_xpage_stream",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r7_l1d_l1d_xpage_stream",
+      "ok": true,
+      "storage_bytes": 30813,
+      "summary": "Implemented Cross-Page Virtual Stream & Page-Edge Continuation Prefetcher (L1dXPageStream, 878 B = 0.86 KB) and surgically fixed vanilla Berti's cross-4KB-page suppression bug in tasks/dpc4/agent_l1d (total HW_STORAGE_BYTES = 30,813 B <= 32,768 B, compile-time static_assert verified, zero mutable static/global state, zero heap allocation, O(1) hot path). Eval 1 reached 0.968361 (+2.40% vs 0.94564 baseline); Iteration 2 added pending-L1 cross-page burst deduplication (+8 B), 32KB-migration credit preservation, graduated xpage_conf lookahead, faster 128-eviction accuracy epoch, and accuracy-gated high-BW preservation for confirmed >=75%-accurate streams, lifting train_mine aggregate score to 0.974883 (+3.09% vs 0.94564; +5.66% vs 0.92270 Pythia baseline) with 14/14 traces passing, L1D PF accuracy 85.95%, L2C MPKI down 11.8% (2.83 -> 2.49), LLC MPKI down 9.4% (2.05 -> 1.86), and mean LimitBW IPC up to 1.1072.",
+      "train_mine_score": 0.974883,
+      "target_level": "l1d",
+      "train_mine_verified": 0.974883,
+      "train_gate_score": 1.136619,
+      "gate_fullbw_ipc": 1.809117,
+      "gate_limitbw_ipc": 1.458338,
+      "constraints_ok": true,
+      "decision": "PASS_STAGE1"
+    },
+    {
+      "branch": "exp/r7-l1d-l1d_vpc_stride",
+      "commit": "88068eb73476f648f15807405cd726465e49530f",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r7_l1d_l1d_vpc_stride",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r7_l1d_l1d_vpc_stride",
+      "ok": true,
+      "storage_bytes": 31315,
+      "summary": "Implemented L1dVpcStride (Virtual PC-Stride & 2-Delta Cross-Page Lookahead Prefetcher) in tasks/dpc4/agent_l1d/l1d_vpc_stride.hpp and wired it into agent_l1d.h and agent_l1d.cc (100% per-core fixed-size std::array state, O(1) hot path, zero heap allocation, zero mutable static/global state). Exact hardware storage: L1dVpcStride = 11,037 bits (1,380 B) + Berti base = 29,935 B => HW_STORAGE_BYTES = 31,315 B <= 32,768 B (compile-time static_assert verified). Run 1 on train_mine scored 0.972316 (+2.82% vs 0.94564 baseline); Run 2 refined filter-set XOR hashing (eliminating power-of-2/multi-page stride conflicts in the 2-way filter), activated middle-tier acc_mode==1 throttling/L2-only fill gating, extended proven-stream (conf1>=6, useful==3, acc_mode==2) lookahead across high-BW page crossings, and added same-cycle Berti burst deduplication, lifting train_mine to 0.981271 (+3.77% vs 0.94564 champion, +6.35% vs 0.92270 Pythia baseline; mean fullbw_ipc=1.616746, limitbw_ipc=1.102186, l1d_pf_accuracy=0.850172).",
+      "train_mine_score": 0.981271,
+      "target_level": "l1d",
+      "train_mine_verified": 0.981271,
+      "train_gate_score": 1.126584,
+      "gate_fullbw_ipc": 1.796968,
+      "gate_limitbw_ipc": 1.447596,
+      "constraints_ok": true,
+      "decision": "PASS_STAGE1"
+    },
+    {
+      "branch": "exp/r7-l1d-l1d_bw_feedback_ctrl",
+      "commit": "e8adaf89db051e9157ea82c9753b916ee1c85f8f",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r7_l1d_l1d_bw_feedback_ctrl",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r7_l1d_l1d_bw_feedback_ctrl",
+      "ok": true,
+      "storage_bytes": 30394,
+      "summary": "Implemented L1dBwFeedbackCtrl (459 B, total agent_l1d HW_STORAGE_BYTES = 30394 B <= 32768 B) in tasks/dpc4/agent_l1d/l1d_bw_feedback_ctrl.hpp and wired it into agent_l1d.h / agent_l1d.cc. Features 256-entry 4+4-bit halving per-IP usefulness table, 16x4-way 24-bit IP-attribution filter with page-XOR set indexing and unused-preserving victim selection (tracking timely hits, late MSHR hits, and unused evictions), 81-bit epoch/BW-EMA/miss-pressure/recovery registers, 5-tier Berti confidence classification, dynamic burst capping (boosting high-confidence FullBW bursts while pruning b==0 zig-zag and low-accuracy bursts under load), adaptive L1D-vs-L2 fill routing, and safety fixes (zig-zag shift-UB, virtual-address wrap/null-page, PQ occupancy tracking, and fill_l1-gated bookkeeping). Evaluated on train_mine: Run 1 scored 0.946150; Iteration 2 (recalibrated accuracy tiers to Berti's 35/55/80% regime, fixed ip_is_polluting halving dead-zone, protected high-accuracy IP_EXACT/CURR_BERTI LimitBW streams, and boosted clean FullBW exact bursts) improved train_mine geomean to 0.946968 vs 0.94564 current (+0.140%) and 0.92270 Pythia (+2.63%), lifting both FullBW IPC (1.514661) and LimitBW IPC (1.078968), raising L1D prefetch accuracy to 88.61% (yankee +9.3 pp, merced +4.8 pp), and cutting L2C MPKI (-2.46%) and LLC MPKI (-0.74%).",
+      "train_mine_score": 0.946968,
+      "target_level": "l1d",
+      "train_mine_verified": 0.946968,
+      "train_gate_score": 1.118527,
+      "gate_fullbw_ipc": 1.76383,
+      "gate_limitbw_ipc": 1.440281,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    }
+  ]
+}

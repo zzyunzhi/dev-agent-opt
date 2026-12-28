@@ -1,0 +1,69 @@
+{
+  "cluster_id": "mb_01",
+  "category": "intra_page_spatial_miss",
+  "total_events": 6,
+  "distinct_families": 6,
+  "total_impact": 340907.0000,
+  "events": [
+    {
+      "example_id": "ai_ml_llama2_c_stories110M_1",
+      "family": "ai-ml/stories110M",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 166095.0000,
+      "summary": "intra_4KB_page_misses=166095 (zero_pc_share=75.4%) avg_unique_lines_per_missed_4KB_page=63.9/64 bw_miss_quartiles=[261,169124,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:124029,7:5827,-6:5638,9:4633,-8:4366,8:3538,-7:3365,6:2491}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:147931,3:138643,4:113248,5:96008,6:86349,1:35250}",
+      "features": {"fullbw_ipc":"1.740502","l2c_mpki":"7.371331","limitbw_ipc":"0.608749","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "SPEC17_605_mcf_s_994B",
+      "family": "SPEC17/605.mcf_s",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 78798.0000,
+      "summary": "intra_4KB_page_misses=78798 (zero_pc_share=43.5%) avg_unique_lines_per_missed_4KB_page=7.8/64 bw_miss_quartiles=[86327,1086,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:32477,-1:6256,-2:1921,-3:1622,2:1618,-11:1263,6:1150,9:1124}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={1:14370,-1:11127,2:9125,-2:7057,10:5732,11:5561}",
+      "features": {"fullbw_ipc":"0.713492","l2c_mpki":"8.681167","limitbw_ipc":"0.581046","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "ai_ml_stable_diffusion_cpp_v1_5_pruned_emaonly_4",
+      "family": "ai-ml/sd_v1-5-pruned-emaonly",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 37742.0000,
+      "summary": "intra_4KB_page_misses=37742 (zero_pc_share=22.2%) avg_unique_lines_per_missed_4KB_page=63.8/64 bw_miss_quartiles=[3269,29613,5576,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:18171,2:4576,3:2070,-1:1877,4:1194,-2:920,5:866,-3:737}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={3:23573,2:22844,4:22407,5:19651,6:16424,1:9558}",
+      "features": {"fullbw_ipc":"2.522389","l2c_mpki":"5.003328","limitbw_ipc":"1.650793","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "gtrace_v2_merced_merced_0069",
+      "family": "gtrace_v2/merced",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 31930.0000,
+      "summary": "intra_4KB_page_misses=31930 (zero_pc_share=52.5%) avg_unique_lines_per_missed_4KB_page=5.6/64 bw_miss_quartiles=[39893,561,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:8652,-1:3507,2:2428,-2:1456,3:1280,4:1018,-3:926,5:820}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:7615,3:6607,4:5871,5:5276,1:4915,6:4692}",
+      "features": {"fullbw_ipc":"0.413522","l2c_mpki":"9.365159","limitbw_ipc":"0.349918","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "SPEC17_619_lbm_s_2676B",
+      "family": "SPEC17/619.lbm_s",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 17997.0000,
+      "summary": "intra_4KB_page_misses=17997 (zero_pc_share=32.8%) avg_unique_lines_per_missed_4KB_page=63.9/64 bw_miss_quartiles=[15,19123,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={3:3474,1:3424,-1:3167,4:3124,-2:2251,2:1025,6:468,5:257}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={5:12354,3:10410,2:10140,4:9026,6:8764,7:5377}",
+      "features": {"fullbw_ipc":"0.611205","l2c_mpki":"2.203997","limitbw_ipc":"0.212865","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "Graph_GMS_gms_triangle_count_soc_pokec_r_1779f9",
+      "family": "Graph/GMS/triangle_count",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 8345.0000,
+      "summary": "intra_4KB_page_misses=8345 (zero_pc_share=59.7%) avg_unique_lines_per_missed_4KB_page=4.2/64 bw_miss_quartiles=[14188,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:4728,-1:396,5:94,4:92,2:88,3:84,6:66,16:62}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:1883,3:1862,4:1839,5:1668,6:1220,7:136}",
+      "features": {"fullbw_ipc":"0.662313","l2c_mpki":"1.490500","limitbw_ipc":"0.625126","pattern":"intra_4kb_page","pc":"page_oracle"}
+    }
+  ]
+}

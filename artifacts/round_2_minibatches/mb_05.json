@@ -1,0 +1,19 @@
+{
+  "cluster_id": "mb_05",
+  "category": "useless_pollution_bucket",
+  "total_events": 1,
+  "distinct_families": 1,
+  "total_impact": 639.0000,
+  "events": [
+    {
+      "example_id": "spec_mcf_1554B",
+      "family": "SPEC17/605.mcf",
+      "category": "useless_pollution_bucket",
+      "impact_score": 639.0000,
+      "summary": "specialist=next_line bucket=0 bw=LOW issued=769 useful=0 late=1 useless=639 acc=0.0%",
+      "current_behavior": "accuracy=0% late_rate=1e+02%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.772318","l2c_mpki":"28.284500","limitbw_ipc":"0.441830","pattern":"low_bw","pc":"specialist:next_line:0"}
+    }
+  ]
+}

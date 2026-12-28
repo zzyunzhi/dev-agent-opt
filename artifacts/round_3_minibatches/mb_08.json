@@ -1,0 +1,89 @@
+{
+  "cluster_id": "mb_08",
+  "category": "uncovered_pc_miss",
+  "total_events": 8,
+  "distinct_families": 6,
+  "total_impact": 55285.0000,
+  "events": [
+    {
+      "example_id": "ai_ml_llama2_c_stories15M_1",
+      "family": "ai-ml/stories15M",
+      "category": "uncovered_pc_miss",
+      "impact_score": 17960.0000,
+      "summary": "PC=0x559d9897b615 misses=17960 (26.29% of L2 accesses) acc=18775 useful_pf=815 cross_page=5.7% avg_bw=5.6 avg_gap=62.4",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,280003736,1,1,1,1,1,1,1,1] sample_page_offsets=[34,35,36,37,38,39,40,0,1,2,3,4,5,6,7,8]",
+      "oracle_signal": "oracle_next_deltas={1:16355,3:747,2:148,4:33,12:32} large_deltas=1067 lookahead_2_4_deltas={2:14056,3:12135,4:11723,6:2888}",
+      "features": {"fullbw_ipc":"1.706486","l2c_mpki":"8.979987","limitbw_ipc":"0.624936","pattern":"dominant_stride","pc":"0x559d9897b615"}
+    },
+    {
+      "example_id": "ai_ml_llama2_c_stories110M_2",
+      "family": "ai-ml/stories110M",
+      "category": "uncovered_pc_miss",
+      "impact_score": 12652.0000,
+      "summary": "PC=0x5595cfafaef5 misses=12652 (18.22% of L2 accesses) acc=13051 useful_pf=399 cross_page=6.1% avg_bw=5.6 avg_gap=66.0",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,437622356,1,1,1,1,1,1,1,1,1,1] sample_page_offsets=[40,41,42,43,44,0,1,2,3,4,5,6,7,8,9,10]",
+      "oracle_signal": "oracle_next_deltas={1:11209,3:534,2:196,12:28,13:21} large_deltas=790 lookahead_2_4_deltas={2:9450,3:8136,4:7751,5:2383}",
+      "features": {"fullbw_ipc":"1.637187","l2c_mpki":"8.665474","limitbw_ipc":"0.616825","pattern":"dominant_stride","pc":"0x5595cfafaef5"}
+    },
+    {
+      "example_id": "ai_ml_stable_diffusion_cpp_v2_1_768_none_be5542",
+      "family": "ai-ml/sd_v2-1_768-nonema-pruned",
+      "category": "uncovered_pc_miss",
+      "impact_score": 8440.0000,
+      "summary": "PC=0x561f6bda5afc misses=8440 (1.47% of L2 accesses) acc=122766 useful_pf=92 cross_page=8.7% avg_bw=0.8 avg_gap=13.8",
+      "current_behavior": "sample_deltas=[12,8,632793812,-632793800,632793820,4,8,-4,8,4,4,4,4,-278178844,4,4] sample_page_offsets=[40,48,4,60,24,28,36,32,40,44,48,52,56,28,32,36]",
+      "oracle_signal": "oracle_next_deltas={4:91700,8:10565,12:3264,-8:1855,-4:1631} large_deltas=10661 lookahead_2_4_deltas={8:85271,12:84372,16:73046,20:17974}",
+      "features": {"fullbw_ipc":"1.178854","l2c_mpki":"16.865500","limitbw_ipc":"0.750211","pattern":"dominant_stride","pc":"0x561f6bda5afc"}
+    },
+    {
+      "example_id": "ai_ml_stable_diffusion_cpp_v2_1_768_none_be5542",
+      "family": "ai-ml/sd_v2-1_768-nonema-pruned",
+      "category": "uncovered_pc_miss",
+      "impact_score": 8419.0000,
+      "summary": "PC=0x561f6bda5ae8 misses=8419 (1.46% of L2 accesses) acc=119898 useful_pf=124 cross_page=7.9% avg_bw=0.8 avg_gap=14.2",
+      "current_behavior": "sample_deltas=[12,16,632793800,-632793804,632793812,-632793804,632793816,-8,16,4,-16,24,4,4,4,-278178844] sample_page_offsets=[41,57,1,53,9,61,21,13,29,33,17,41,45,49,53,25]",
+      "oracle_signal": "oracle_next_deltas={4:96978,8:6947,12:1935,-4:1183,16:913} large_deltas=9430 lookahead_2_4_deltas={8:85777,12:83193,16:75415,20:14902}",
+      "features": {"fullbw_ipc":"1.178854","l2c_mpki":"16.865500","limitbw_ipc":"0.750211","pattern":"dominant_stride","pc":"0x561f6bda5ae8"}
+    },
+    {
+      "example_id": "ai_ml_llama2_c_stories110M_2",
+      "family": "ai-ml/stories110M",
+      "category": "uncovered_pc_miss",
+      "impact_score": 4644.0000,
+      "summary": "PC=0x5595cfafb224 misses=4644 (6.69% of L2 accesses) acc=4744 useful_pf=100 cross_page=6.1% avg_bw=5.6 avg_gap=66.8",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] sample_page_offsets=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]",
+      "oracle_signal": "oracle_next_deltas={1:4043,3:228,2:73,4:18,11:11} large_deltas=290 lookahead_2_4_deltas={2:3413,3:2915,4:2869,5:884}",
+      "features": {"fullbw_ipc":"1.637187","l2c_mpki":"8.665474","limitbw_ipc":"0.616825","pattern":"dominant_stride","pc":"0x5595cfafb224"}
+    },
+    {
+      "example_id": "Graph_GAP_pr_5",
+      "family": "Graph/GAP/pr",
+      "category": "uncovered_pc_miss",
+      "impact_score": 1219.0000,
+      "summary": "PC=0x55f071ae1000 misses=1219 (3.57% of L2 accesses) acc=1588 useful_pf=369 cross_page=22.4% avg_bw=5.3 avg_gap=528.3",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,1,-262237928,1,1,-186724738,1,1,9,50] sample_page_offsets=[33,34,35,36,37,38,39,40,0,1,2,0,1,2,11,61]",
+      "oracle_signal": "oracle_next_deltas={1:780,7:215,8:48,3:45,6:27} large_deltas=355 lookahead_2_4_deltas={2:378,9:288,8:264,10:100}",
+      "features": {"fullbw_ipc":"2.382261","l2c_mpki":"0.805000","limitbw_ipc":"0.966557","pattern":"multi_delta_cycle","pc":"0x55f071ae1000"}
+    },
+    {
+      "example_id": "SPEC17_620_omnetpp_s_141B",
+      "family": "SPEC17/620.omnetpp_s",
+      "category": "uncovered_pc_miss",
+      "impact_score": 1115.0000,
+      "summary": "PC=0x471351 misses=1115 (2.43% of L2 accesses) acc=3417 useful_pf=0 cross_page=100.0% avg_bw=0.5 avg_gap=1520.7",
+      "current_behavior": "sample_deltas=[460114977,-176804304,467545519,-346291812,-332114,398757915,-851597536,159680779,596531463,206526017,-631234981,577420622,-139697367,-238955190,396155150,-650356071] sample_page_offsets=[11,59,42,6,52,15,47,58,1,2,29,43,20,30,44,5]",
+      "oracle_signal": "oracle_next_deltas={} large_deltas=3416 lookahead_2_4_deltas={}",
+      "features": {"fullbw_ipc":"0.384771","l2c_mpki":"8.075976","limitbw_ipc":"0.330198","pattern":"irregular_or_large","pc":"0x471351"}
+    },
+    {
+      "example_id": "SPEC17_621_wrf_s_6673B",
+      "family": "SPEC17/621.wrf_s",
+      "category": "uncovered_pc_miss",
+      "impact_score": 836.0000,
+      "summary": "PC=0x916e60 misses=836 (1.72% of L2 accesses) acc=1254 useful_pf=418 cross_page=13.1% avg_bw=4.3 avg_gap=418.9",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,28478019,1,1,1,1,1,4,1,3,12] sample_page_offsets=[58,59,60,61,62,63,2,3,4,5,6,7,11,12,15,27]",
+      "oracle_signal": "oracle_next_deltas={1:468,2:67,3:54,4:40,6:24} large_deltas=137 lookahead_2_4_deltas={2:247,3:149,5:108,6:104}",
+      "features": {"fullbw_ipc":"2.043077","l2c_mpki":"1.823994","limitbw_ipc":"0.943925","pattern":"irregular_within_page","pc":"0x916e60"}
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "round_id": "r5",
+  "baseline_mine": 0.88991,
+  "baseline_gate": 1.620069,
+  "current_mine": 0.89496,
+  "current_gate": 1.597155,
+  "results": [
+    {
+      "branch": "exp/r5-rl_tile_offset",
+      "commit": "6ec83b4",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r5_rl_tile_offset",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r5_rl_tile_offset",
+      "ok": true,
+      "storage_bytes": 126624,
+      "summary": "Implemented SPEC_ID=4 RLTileOffsetSpecialist (s4_rl_tile_offset.hpp, 18,752 B exact, total HW_STORAGE_BYTES=126,624 B <= 131,072 B verified by static_assert) and wired it into agent_l2c.h, agent_l2c.cc, and types.hpp on branch exp/r5-rl_tile_offset. Includes 2-tiling CMAC pure F_PC (1st-touch page prediction), F_PC_Delta (PC, d1, d0), and dedicated Zero-PC 3-delta Q-tables, O(4) PageHistEntry/EvalEntry/NoPfEntry tables with zero-BW passive intra-page delta discovery, BW-aware delayed SARSA/TD credit, strict intra-4KB-page invariant enforcement, and Q-confidence dynamic degree emission (1..6 low/mid BW, 1..4 high BW) with chaining. On train_mine (14/14 ok, constraints_ok=true), achieved geomean aggregate_score 0.903426 (beating 0.89496 current best by +0.95% and 0.88991 Pythia baseline by +1.52%; mean fullbw_ipc=1.347012, limitbw_ipc=1.005692, l2c_pf_accuracy=0.868361).",
+      "train_mine_score": 0.903426,
+      "train_mine_verified": 0.903426,
+      "train_gate_score": 1.60739,
+      "gate_fullbw_ipc": 2.20585,
+      "gate_limitbw_ipc": 1.898412,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    },
+    {
+      "branch": "exp/r5-true_bw_l2_policy",
+      "commit": "79c6288",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r5_true_bw_l2_policy",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r5_true_bw_l2_policy",
+      "ok": true,
+      "storage_bytes": 108000,
+      "summary": "Implemented TrueBwL2Policy (128 B exact, HW_STORAGE_BYTES=108000 <= 131072, TUNING_STORAGE_BYTES=5824 <= 6144) in tasks/dpc4/agent_l2c/specialists/tuning_true_bw_l2_policy.hpp and wired it into types.hpp, tuning_bw_timeliness.hpp, tuning_adaptive_lookahead.hpp, agent_l2c.h, and agent_l2c.cc. Decoupled bw_pressure>=2 from low-BW MSHR occupancy by anchoring tiers to true get_dram_bw() (12/10/6), restored L2-first fill placement (FillL2 when bw<10 and prec>=0.35; mshr_fill_l2_cap=0.88), enforced saturated-BW hard drops for <40% accuracy while preserving >=75% accuracy multi-degree streams in L2, boosted low-BW late-prefetch lookahead up to 12 (strictly intra-4KB page), and un-killed s0_next_line on low-BW multi-page PCs. Built cleanly with zero warnings in agent_l2c and achieved train_mine geomean score 0.908032 (vs 0.89496 previous best, +1.46%; vs 0.88991 Pythia, +2.04%; mean fullbw_ipc=1.348704, limitbw_ipc=1.016125, l2c_pf_accuracy=0.863871, 14/14 ok).",
+      "train_mine_score": 0.908032,
+      "train_mine_verified": 0.908032,
+      "train_gate_score": 1.616229,
+      "gate_fullbw_ipc": 2.211196,
+      "gate_limitbw_ipc": 1.89937,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    },
+    {
+      "branch": "exp/r5-credit_setassoc_limitbw",
+      "commit": "387efff",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r5_credit_setassoc_limitbw",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r5_credit_setassoc_limitbw",
+      "ok": true,
+      "storage_bytes": 110304,
+      "summary": "Implemented wrap-safe O(4) 512-entry (128x4) SetAssocCreditTracker (6,272 B) with young-inflight wrap protection, stale-entry reaping, warm-prior bw_hi fallback, and exact FillL2 timeliness detection, plus strictly dram_bw>=11 LimitBwWasteGovernor (256 B) in tasks/dpc4/agent_l2c/specialists/tuning_credit_setassoc_limitbw.hpp and wired into agent_l2c.h/.cc. Net SRAM delta +2,432 B (HW_STORAGE_BYTES = 110,304 <= 131,072; TUNING_STORAGE_BYTES = 5,952 <= 6,144; all static_assert verified). Achieved train_mine aggregate geomean score 0.896955 (vs 0.89496 current baseline, +0.223%, and 0.88991 Pythia, +0.792%; mean limitbw_ipc 1.000917, mean fullbw_ipc 1.338656; all 14/14 traces ok).",
+      "train_mine_score": 0.896955,
+      "train_mine_verified": 0.896955,
+      "train_gate_score": 1.593905,
+      "gate_fullbw_ipc": 2.189855,
+      "gate_limitbw_ipc": 1.896478,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    }
+  ]
+}

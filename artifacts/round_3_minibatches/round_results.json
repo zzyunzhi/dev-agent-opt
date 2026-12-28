@@ -1,0 +1,57 @@
+{
+  "round_id": "r3",
+  "baseline_mine": 0.83643,
+  "baseline_gate": 1.62007,
+  "current_mine": 0.84321,
+  "current_gate": 1.59354,
+  "results": [
+    {
+      "branch": "exp/r3-context_q_offset",
+      "commit": "64d3088",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r3_context_q_offset",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r3_context_q_offset",
+      "ok": true,
+      "storage_bytes": 110816,
+      "summary": "Implemented ContextQOffsetSpecialist (SPEC_ID=4, s4_context_q_offset.hpp, exact 22,544 B compile-time verified via sizeof static_assert; total HW_STORAGE_BYTES=110,816 B <= 131,072 B) featuring 3 tile-coded int8 CMAC Q-tables (512x16 PC/dedicated zero-PC namespace, 256x16 PC-independent offset+2-delta, 256x16 coarse-offset+3-delta+bw_hi), 32x4 PageCtx with passive timely lookahead bootstrap (zero random exploration waste) and idle-gap pass reset, 32x4 O(1) EqEntry evaluation table with timely (+8) vs late (+3) rewards and BW-tiered useless penalties (-12/-5) plus NO_PREFETCH updates, strict intra-4KB physical page boundary enforcement, and unified credit-ranked arbitration in agent_l2c.cc (including max_spatial boost under bw_pressure <= 1 and ultra-confident saturated BW, far-lookahead/multi-delta preservation alongside ip_stride, and high-BW NO_PREFETCH veto on s0_next_line fallback). Achieved train_mine geomean score 0.850049 (14/14 ok, fullbw_ipc=1.302757, limitbw_ipc=0.737458, l2c_pf_accuracy=0.785884), improving +0.00684 (+0.81%) over 0.84321 current best and +0.01362 (+1.63%) over 0.83643 Pythia baseline.",
+      "train_mine_score": 0.850049,
+      "train_mine_verified": 0.850049,
+      "train_gate_score": 1.588868,
+      "gate_fullbw_ipc": 2.188292,
+      "gate_limitbw_ipc": 1.892327,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    },
+    {
+      "branch": "exp/r3-page_footprint_velocity",
+      "commit": "379b889",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r3_page_footprint_velocity",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r3_page_footprint_velocity",
+      "ok": true,
+      "storage_bytes": 100576,
+      "summary": "Implemented PageFootprintVelocitySpecialist (SPEC_ID=5, 12,304 B exact) in tasks/dpc4/agent_l2c/specialists/s5_page_footprint_velocity.hpp with 64x4 APAT (8,192 B), 128x2 Jaccard-verified zero-PC-immune SFPT (4,096 B), and GlobalDensityStats (16 B), wired into agent_l2c.h/agent_l2c.cc/types.hpp (total HW_STORAGE_BYTES = 100,576 B <= 131,072 B, static_assert verified). Strictly enforces intra-4KB physical page boundaries and cross-specialist demand/eviction coherency. Evaluated on train_mine (14/14 ok, constraints_ok=true): aggregate geomean score improved from 0.84321 (R2 composed) / 0.83643 (Pythia) to 0.847559 (+0.52% over R2 composed; mean fullbw_ipc=1.299709, limitbw_ipc=0.736453, l2c_pf_accuracy=0.751971). Committed cleanly on exp/r3-page_footprint_velocity (379b889).",
+      "train_mine_score": 0.847559,
+      "train_mine_verified": 0.847559,
+      "train_gate_score": 1.596228,
+      "gate_fullbw_ipc": 2.193648,
+      "gate_limitbw_ipc": 1.88855,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    },
+    {
+      "branch": "exp/r3-q_arbiter_bw",
+      "commit": "79c8249",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r3_q_arbiter_bw",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r3_q_arbiter_bw",
+      "ok": true,
+      "storage_bytes": 94608,
+      "summary": "Implemented tuning_q_arbiter_bw (UnifiedQArbiter + O(1) 512-entry 128x4 CreditTracker upgrade + unified cross-specialist arbitration/lookahead pipeline) in specialists/tuning_q_arbiter_bw.hpp, agent_l2c.h, and agent_l2c.cc on branch exp/r3-q_arbiter_bw (commit 79c8249). Exact HW_STORAGE_BYTES = 94,608 B (+6,336 B net = +3,200 B CreditTracker upgrade + 3,136 B UnifiedQArbiter; static_assert verified <= 131,072 B, zero compiler warnings in agent_l2c, strict intra-4KB physical page invariant enforced everywhere). Eval 1 on train_mine (kept & committed) achieved aggregate_score = 0.842520 (fullbw_ipc = 1.285744, limitbw_ipc = 0.733054, l2c_pf_accuracy = 0.766479, l2c_mpki = 5.632565; beats Pythia 0.83643 by +0.73%, -0.08% vs r2_composed 0.84321), delivering strong FullBW speedups on sd_v2-1 (+3.65%), GAP/pr (+1.85%), xalancbmk (+0.77%), ligra_CF (+0.67%), and wrf_s (+0.64%), partially offset by LimitBW regressions on xalancbmk (-2.81%) and sd_v2-1 (-1.51% due to high redundant L2C prefetch issue rate). An iteration-2 variant (Eval 2) boosted fullbw_ipc further to 1.292502 (+0.53% over Eval 1) via state-4 in-L2 redundancy filtering and relaxed BW-tier promotion, but regressed limitbw_ipc to 0.728933 (aggregate_score = 0.842072), so we restored and rebuilt the higher-scoring Eval-1 implementation (0.842520) for commit 79c8249.",
+      "train_mine_score": 0.84252,
+      "train_mine_verified": 0.84252,
+      "train_gate_score": 1.577886,
+      "gate_fullbw_ipc": 2.179689,
+      "gate_limitbw_ipc": 1.877469,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    }
+  ]
+}

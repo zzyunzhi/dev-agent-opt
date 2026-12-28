@@ -1,0 +1,343 @@
+{
+  "target_level": "l2c",
+  "miner_outputs": [
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Stays safe under 800 MTPS LimitBW and 4C shared DRAM contention by restricting aggressive spatial lookaheads to high-confidence page dense regions (avg unique lines >= 40) while using adaptive throttling on low-BW sensitive graph workloads.",
+          "estimated_kb": 16,
+          "failure_category": "intra_page_spatial_miss",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "Graph/GAP/pr",
+            "ai-ml/sd_sd-v1-4",
+            "gtrace_v2/arizona"
+          ],
+          "hardware_heuristic_idea": "Multi-Stride Spatial Page Footprint Vector: Tracking intra-page spatial bitmap signatures indexed by page offset hashed bits to predict multi-line spatial gaps (deltas 2 through 6) within the same 4KB page without crossing page boundaries.",
+          "mechanism": "Misses due to complex intra-page sparse/dense spatial strides where standard next-line or simple stride prefetchers fail to capture non-unit block offsets (deltas 2-6) within 4KB pages.",
+          "observed_pattern_evidence": "Graph and AI workloads exhibit high intra-page spatial misses (e.g. Graph/GAP/bc impact 322285) with oracle signals showing strong lookahead deltas at +2 to +6 lines."
+        },
+        {
+          "bw_safety_note": "Maintains strict bandwidth safety by capping prefetch emission per page based on dynamic memory bus queue pressure and quartiles.",
+          "estimated_kb": 16,
+          "failure_category": "intra_page_spatial_miss",
+          "families_affected": [
+            "SPEC17/623.xalancbmk_s",
+            "gtrace_v2/yankee",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Adaptive Page-Delta Signature Confidence Table: A compact signature table mapping hashed lower page address bits and PC strides to multi-lookahead spatial offset distributions.",
+          "mechanism": "Inability of current IP/stride and basic trackers to predict non-monotone directional shifts within working sets that have low unique lines per page.",
+          "observed_pattern_evidence": "SPEC17 xalancbmk and gtrace workloads show significant negative and positive small-delta misses where oracle lookahead indicates multi-step prefetching improves coverage."
+        }
+      ],
+      "minibatch_id": "mb_00"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Adaptive token throttling and bandwidth-aware confidence gating (via tuning_bw_timeliness or similar) ensure prefetch requests are throttled when L2/DRAM bandwidth is saturated, preventing LimitBW slowdowns.",
+          "estimated_kb": 2.5,
+          "failure_category": "intra_page_spatial_miss",
+          "families_affected": [
+            "ai-ml/stories110M",
+            "SPEC17/605.mcf_s",
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "gtrace_v2/merced",
+            "SPEC17/619.lbm_s",
+            "Graph/GMS/triangle_count"
+          ],
+          "hardware_heuristic_idea": "Intra-page multi-stride spatial prefetching with confidence filtering based on recent localized stride repetition.",
+          "mechanism": "Intra-page spatial misses show dense line access (e.g. stories110M has ~64/64 lines per page) where current behavior only captures strict delta +1, while oracle shows broad multi-stride coverage (deltas 2 through 6).",
+          "observed_pattern_evidence": "stories110M shows intra_4KB_page_misses=166095 with top deltas={1:124029, 7:5827} whereas oracle_signal shows dense lookahead deltas={2:147931, 3:138643, 4:113248}."
+        },
+        {
+          "bw_safety_note": "Bounded allocation in history tables and aging/eviction counters prevent storage bloat and ensure metadata overhead stays within the 131K budget.",
+          "estimated_kb": 3,
+          "failure_category": "intra_page_spatial_miss",
+          "families_affected": [
+            "SPEC17/605.mcf_s",
+            "gtrace_v2/merced",
+            "Graph/GMS/triangle_count"
+          ],
+          "hardware_heuristic_idea": "Page-based delta signature table with localized spatial footprint tracking.",
+          "mechanism": "Sparse intra-page access patterns (e.g. mcf_s and merced with ~5-8 unique lines per page) suffer from aliasing and inadequate history tracking for non-unit strides.",
+          "observed_pattern_evidence": "mcf_s has avg_unique_lines_per_missed_4KB_page=7.8/64 and top deltas dominated by +1 with missed negative/larger deltas present in oracle."
+        }
+      ],
+      "minibatch_id": "mb_01"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Strictly throttle off-page lookahead and cap max concurrent requests per trigger; verify bandwidth utilization against LimitBW/MC HarmonicSpeedup to prevent bandwidth saturation.",
+          "estimated_kb": 4,
+          "failure_category": "bandwidth_saturation",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "SPEC17/623.xalancbmk_s",
+            "SPEC17/605.mcf_s",
+            "gtrace_v2/yankee",
+            "ai-ml/sd_sd-v1-4",
+            "Graph/GMS/triangle_count",
+            "gtrace_v2/arizona"
+          ],
+          "hardware_heuristic_idea": "Zero-PC Anonymous Spatial Stream Filter: Detects PC=0x0 anonymous/indirect stream misses using local page offset clustering and small stride prediction without crossing 4KB physical page boundaries.",
+          "mechanism": "PC=0x0 misses account for significant L2 misses (e.g., up to 34.5% in Graph/GAP/bc and 29% in SPEC17 xalancbmk) due to indirect function pointers, dynamic libraries, or transparent runtime stubs where PC fails to capture stream context, requiring spatial offset tracking rather than PC-indexed tables.",
+          "observed_pattern_evidence": "Events feature PC=0x0 with high cross-page rates (up to 70.3% in mcf) or dense short-delta sequences (stable diffusion, gtrace_v2), exhibiting anonymous_zero_pc_stream patterns with high impact scores."
+        },
+        {
+          "bw_safety_note": "Ensure strict intra-page containment (pf_cl_addr >> 6 == ev.page) and use aging counters to evict stale entries under 25M-100M instruction horizons.",
+          "estimated_kb": 8,
+          "failure_category": "spatial_miss",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "SPEC17/623.xalancbmk_s",
+            "SPEC17/605.mcf_s",
+            "ai-ml/sd_sd-v1-4"
+          ],
+          "hardware_heuristic_idea": "Multi-Delta Confidence Tracker for Anonymous Streams: Tracks recent deltas in a compact associative table indexed by page-offset hash to predict recurring small strides (+1, +2, +3) safely within physical page limits.",
+          "mechanism": "Anonymous streams lack PC correlation, causing standard PC-stride and IP-stride prefetchers to miss; tracking intra-page delta frequency distributions enables accurate multi-step prefetching for non-PC streams.",
+          "observed_pattern_evidence": "Oracle signals show heavy concentration of small deltas (e.g., delta 1, 2, 3 dominate oracle next deltas across xalancbmk, mcf, and stable diffusion) despite zero PC information."
+        }
+      ],
+      "minibatch_id": "mb_02"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Enforces strict confidence counters (>= 3 confirmations) and limits lookahead to 2 lines under LimitBW; complies with 4KB page boundary invariant.",
+          "estimated_kb": 1.2,
+          "failure_category": "zero_pc_l2_miss",
+          "families_affected": [
+            "ai-ml/stories110M",
+            "Graph/GAP/pr",
+            "gtrace_v2/merced",
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "SPEC17/619.lbm_s",
+            "gtrace_v2/charlie",
+            "SPEC17/644.nab_s"
+          ],
+          "hardware_heuristic_idea": "Fallback physical-address / line-address delta stream signature table indexed by line hash instead of PC when PC == 0x0.",
+          "mechanism": "When L2 misses have PC=0x0 (JIT, interpreters, or trace obfuscation), PC-indexed prefetchers collapse into a single table entry, causing catastrophic aliasing and prefetch starvation.",
+          "observed_pattern_evidence": "All 7 events show pc=0x0 and pattern='anonymous_zero_pc_stream' with repetitive intra-page delta sequences (e.g. oracle_next_deltas={1:156694})."
+        },
+        {
+          "bw_safety_note": "Strictly clamps prefetches within the 4KB physical page ((pf_cl_addr >> 6) == ev.page) and backs off when memory bus queues saturate.",
+          "estimated_kb": 1,
+          "failure_category": "zero_pc_l2_miss",
+          "families_affected": [
+            "Graph/GAP/pr",
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Localized intra-page spatial correlation bitmask tracking line offsets without crossing 4KB page boundaries.",
+          "mechanism": "High cross-page transition rates (55%-64%) and large delta scatter cause spatial and stride prefetchers to miss or generate illegal cross-page requests.",
+          "observed_pattern_evidence": "Graph/GAP/pr and gtrace_v2 workloads exhibit 55.1% to 64.4% cross-page ratios with large delta counts exceeding 50k."
+        },
+        {
+          "bw_safety_note": "Automatically throttles lookahead depth when inter-access gap is wide and dynamic memory bandwidth contention is high.",
+          "estimated_kb": 0.8,
+          "failure_category": "zero_pc_l2_miss",
+          "families_affected": [
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Adaptive inter-access gap timeliness timer that adjusts lookahead depth dynamically based on memory queue occupancy and IPC delta.",
+          "mechanism": "Long-horizon server workloads with sparse accesses (avg_gap > 300 cycles) stall under rigid prefetch timers or static lookahead policies.",
+          "observed_pattern_evidence": "gtrace_v2/merced (avg_gap=389.9, l2c_mpki=9.36) and gtrace_v2/charlie (avg_gap=830.6) show severe sparse-access latency sensitivity."
+        }
+      ],
+      "minibatch_id": "mb_03"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Stays safe under 800 MTPS LimitBW and 4C contention by conditioning lookahead distance increases on low bandwidth states and moderate MPKI, preventing bandwidth saturation.",
+          "estimated_kb": 32,
+          "failure_category": "late_prefetch_bucket",
+          "families_affected": [
+            "ai-ml/stories110M",
+            "SPEC17/623.xalancbmk_s",
+            "Graph/GAP/pr",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Adaptive lookahead distance scaling based on prefetch timeliness feedback (late vs. useful ratios) to push prefetch requests further ahead when latency causes late arrivals.",
+          "mechanism": "Prefetches arrive after cache access requests due to insufficient lookahead distance, resulting in high late prefetch rates across IP-stride and spatial stream detectors.",
+          "observed_pattern_evidence": "High late prefetch counts in ai-ml/stories110M, SPEC17 xalancbmk, and Graph/GAP PR with late rates between 40% and 80%."
+        },
+        {
+          "bw_safety_note": "Ensures safe operation across 25M-100M instruction horizons by bounding state table allocations and aging out stale temporal streams.",
+          "estimated_kb": 32,
+          "failure_category": "late_prefetch_bucket",
+          "families_affected": [
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "Graph/GAP/bc",
+            "ai-ml/sd_sd-v1-4"
+          ],
+          "hardware_heuristic_idea": "Velocity-weighted lead streaming coordination across spatial footprint triggers to anticipate irregular pointer-chasing and graph traversal latencies.",
+          "mechanism": "Lead streamer and RL tile offset mechanisms lack adequate velocity prediction for irregular pointer chasing, causing prefetches to issue too late.",
+          "observed_pattern_evidence": "Late prefetches in Graph/GAP bc and Stable Diffusion workloads with lead streamer and tile offset specialists."
+        }
+      ],
+      "minibatch_id": "mb_04"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Prefetch requests remain strictly within physical page boundaries ((pf_cl_addr >> 6) == ev.page), preventing cross-page page faults and preserving memory controller page locality under 800 MTPS LimitBW and 4-Core DRAM contention.",
+          "estimated_kb": 12.5,
+          "failure_category": "late_prefetch_bucket",
+          "families_affected": [
+            "ai-ml/stories110M",
+            "Graph/GAP/bc",
+            "ai-ml/sd_sd-v1-4"
+          ],
+          "hardware_heuristic_idea": "Dynamic Lookahead Distance Scaling for Timeliness-Sensitive and Stream Prefetchers",
+          "mechanism": "Late prefetches occur because fixed or insufficient lookahead distance causes prefetch requests to be issued too close to the consumer demand access, resulting in late arrivals despite low bandwidth pressure.",
+          "observed_pattern_evidence": "Events across s6_timeliness_lead_streamer, page_bop_spatial, rl_tile_offset, ip_stride, and page_footprint_velocity consistently show late_rate >= 50% to 100% with oracle signals indicating increase_lookahead_distance_or_issue_earlier."
+        },
+        {
+          "bw_safety_note": "Adapts aggressiveness based on available bandwidth and cache pressure (utilizing current 126,752 / 131,072 byte budget), throttling lookahead distance expansion when bandwidth utilization spikes or L2C capacity nears exhaustion.",
+          "estimated_kb": 15,
+          "failure_category": "late_prefetch_bucket",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "ai-ml/stories110M"
+          ],
+          "hardware_heuristic_idea": "Spatial Stride and Region Latency Compensation for Graph and Sparse Workloads",
+          "mechanism": "Sparse graph workloads like GAP bc experience high MPKI (27.4) and irregular memory access patterns where spatial prefetchers (page_bop_spatial, rl_tile_offset) lag behind fast-moving pointer chases.",
+          "observed_pattern_evidence": "Graph_GAP_bc_3 exhibits large late prefetch impact (15,683 and 13,598) with page_bop_spatial and rl_tile_offset showing moderate accuracy (23-31%) but high lateness due to static spatial offset assumptions."
+        }
+      ],
+      "minibatch_id": "mb_05"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Strictly bounded by confidence-gated emission rates and spatial locality filtering to prevent memory bandwidth saturation under LimitBW and 4C contention.",
+          "estimated_kb": 16.5,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "SPEC17/605.mcf_s",
+            "ai-ml/stories110M",
+            "ai-ml/sd_sd-v1-4",
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "SPEC17/623.xalancbmk_s"
+          ],
+          "hardware_heuristic_idea": "Multi-stride spatial delta correlation table with adaptive lookahead and cross-page safety capping.",
+          "mechanism": "Complex multi-delta cycles and irregular spatial access patterns with large gaps that evade simple stride and next-line prefetchers.",
+          "observed_pattern_evidence": "Graph traversal and stable diffusion tensor indexing showing periodic multi-delta cycles and large stride variations within 4KB pages."
+        },
+        {
+          "bw_safety_note": "Requires hysteresis-based throttling on memory bandwidth usage and dynamic suppression during high L2 MPKI periods.",
+          "estimated_kb": 12,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "SPEC17/605.mcf_s",
+            "SPEC17/623.xalancbmk_s"
+          ],
+          "hardware_heuristic_idea": "Adaptive high-gap stride history buffer for sparse graph pointer chases and tree traversals.",
+          "mechanism": "High average gap and cross-page access patterns in pointer-heavy workloads (bc, mcf, xalancbmk) leading to untimely or missing prefetches.",
+          "observed_pattern_evidence": "GAP/bc (PC=0x55fe0cfa9ee2) and xalancbmk (PC=0x59cde2) showing large gaps (114.8 and 496.6) with significant miss impact."
+        }
+      ],
+      "minibatch_id": "mb_06"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensures strict within-page constraints and aggressive accuracy filtering under LimitBW (800 MTPS) and 4C contention.",
+          "estimated_kb": 1.5,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "SPEC17/605.mcf_s",
+            "ai-ml/stories110M",
+            "SPEC17/623.xalancbmk_s",
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "SPEC17/619.lbm_s"
+          ],
+          "hardware_heuristic_idea": "Adaptive Non-Monotonic Stride & Delta History Table with Spatial Page-Offset Confidence Filtering",
+          "mechanism": "Uncovered irregular within-page strides and multi-delta cycles (e.g., GAP-bc, mcf, xalancbmk) where standard unit-stride or fixed-stride streams fail due to non-sequential memory references.",
+          "observed_pattern_evidence": "PCs like 0x55fe0cfa9eca and 0x40244f exhibit heavy intra-page irregular deltas and lookahead patterns with high L2C MPKI (up to 27.4) but low baseline coverage."
+        },
+        {
+          "bw_safety_note": "Dynamically gates prefetch depth based on running L2BW and core contention to prevent bandwidth saturation.",
+          "estimated_kb": 1,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "SPEC17/623.xalancbmk_s",
+            "ai-ml/sd_v1-5-pruned-emaonly",
+            "SPEC17/619.lbm_s"
+          ],
+          "hardware_heuristic_idea": "Cross-Page Bounded Spatial Footprint Streamer with Lookahead Thrashing Protection",
+          "mechanism": "High cross-page footprint access streams causing premature cache line eviction and bandwidth wastage under 4C harmonic speedup tracks.",
+          "observed_pattern_evidence": "SPEC xalancbmk and Stable Diffusion show high cross-page percentages (>80%) and multi-delta cycles that benefit from multi-lookahead distance tracking."
+        }
+      ],
+      "minibatch_id": "mb_07"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Under low bandwidth/high congestion, throttling speculative prefetches that cross low-confidence stride thresholds prevents cache pollution and queue clogging.",
+          "estimated_kb": 4,
+          "failure_category": "useless_pollution_bucket",
+          "families_affected": [
+            "SPEC17/605.mcf_s",
+            "SPEC17/623.xalancbmk_s",
+            "gtrace_v2/merced"
+          ],
+          "hardware_heuristic_idea": "Dynamic confidence gating and lookahead scaling based on localized bandwidth pressure and queue occupancy.",
+          "mechanism": "Aggressive issuing under low bandwidth conditions leads to high useless/late rates as memory channels saturate, causing severe IPC regression in LimitBW mode.",
+          "observed_pattern_evidence": "ip_stride and next_line prefetches issuing large volumes of low-accuracy requests under low_bw pattern with high late rates (60-80%)."
+        },
+        {
+          "bw_safety_note": "Streamers and footprint velocity estimators must reduce aggression when memory latency spikes to avoid occupying L2C capacity with unconsumed lines.",
+          "estimated_kb": 8,
+          "failure_category": "useless_pollution_bucket",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Adaptive feedback loop adjusting streamer aggressiveness based on L2C MPKI and fill-to-use latency.",
+          "mechanism": "Streaming/velocity prefetchers issue speculative streams ahead of demand without timely consumption feedback, resulting in useless capacity consumption and premature eviction of useful cache lines.",
+          "observed_pattern_evidence": "timeliness_lead_streamer and page_footprint_velocity showing high useless counts and moderate-to-low accuracy under high MPKI server traces."
+        }
+      ],
+      "minibatch_id": "mb_08"
+    }
+  ],
+  "proposals": [
+    {
+      "detailed_cpp_spec": "Primary file: `tasks/dpc4/agent_l2c/specialists/s4_rl_tile_offset.hpp`\nCompanion lossless packing file: `tasks/dpc4/agent_l2c/specialists/s3_page_bop_spatial.hpp` (purely structural SoA layout compaction, zero behavioral change)\nAccounting update: `tasks/dpc4/agent_l2c/agent_l2c.h` (`HW_STORAGE_BYTES` static_assert)\n\n### 1. Lossless SoA Compaction of `PageBopSpatialSpecialist` (`s3_page_bop_spatial.hpp`: 30,784 B -> 25,920 B, frees 4,864 B with 0% functional loss)\n- Replace `SphtEntry` (24 B, where `sig_tag` was `uint32_t` storing a 16-bit `sig` and `trigger_off` was never read) with Struct-of-Arrays:\n  - `struct SphtBits { uint64_t conf_bit0 = 0; uint64_t conf_bit1 = 0; };` (`static_assert(sizeof(SphtBits) == 16)`) -> `std::array<std::array<SphtBits, SPHT_WAYS>, SPHT_SETS> spht_bits_{};` = 16,384 B.\n  - `struct SphtMeta { uint16_t sig_tag = 0; uint8_t commits = 0; uint8_t lru = 0; };` (`static_assert(sizeof(SphtMeta) == 4)`) -> `std::array<std::array<SphtMeta, SPHT_WAYS>, SPHT_SETS> spht_meta_{};` = 4,096 B. Saturate `commits` at 255u (code only checks `commits > 0` and `commits >= 2u`). Saves exact 4,096 B.\n- Replace `RrEntry` (8 B, where `epoch` was never read) with SoA:\n  - `std::array<uint32_t, RR_SIZE> rr_tags_{};` = 1,024 B.\n  - `std::array<uint8_t, RR_SIZE> rr_off_valid_{};` (`[5:0]=offset, [7]=valid`) = 256 B. Saves exact 768 B.\n- Order `PageBopSpatialSpecialist` members by descending alignment (8, 4, 2, 1): `apat_` (4,096 B), `spht_bits_` (16,384 B), `rr_tags_` (1,024 B), `bop_` (64 B), `spht_meta_` (4,096 B), `rr_off_valid_` (256 B).\n- Update `STORAGE_BYTES` to `25920` (exact multiple of 8; `static_assert(sizeof(PageBopSpatialSpecialist) == 25920)`). Zero change to BOP or SPHT prediction logic.\n\n### 2. Long-Horizon Un-Silencing & 2x Tile Capacity Expansion in `RLTileOffsetSpecialist` (`s4_rl_tile_offset.hpp`: 18,752 B -> 26,432 B, +7,680 B; net +2,816 B across agent_l2c)\n- **2x Tile Expansion (reusing existing `uint8_t h0, h1` fields \u2014 0 B growth in `PageHistEntry`, `EvalEntry`, `NoPfEntry`)**:\n  - `PC_TILE_SIZE = 256` (was 128) for `q_pc_` (`2 x 256 x 20 = 10,240 B`, +5,120 B). Halves tile collisions across 5,000+ `gtrace_v2` PCs.\n  - Keep `PCD_TILE_SIZE = 128` for `q_pc_delta_` (`2 x 128 x 20 = 5,120 B`, unchanged; mask `h2, h3` by `PCD_TILE_SIZE - 1u`).\n  - `ZPC_TILE_SIZE = 128` (was 64) for `q_zeropc_` (`2 x 128 x 20 = 5,120 B`, +2,560 B). Halves collisions for anonymous `PC=0x0` 3-delta signatures.\n  - Update `STORAGE_BYTES` to `26432` (`static_assert(sizeof(RLTileOffsetSpecialist) == 26432)`).\n- **Repurpose `ScalarState` padding (stays exact 28 B, zero extra SRAM)**:\n  - Layout (4B-aligned first): `uint32_t last_avg_fill_lat = 120; uint32_t eval_hits = 0; uint32_t eval_unused = 0; uint32_t nopf_resolved = 0; uint32_t access_cnt = 0; uint16_t decay_cursor = 0; uint8_t cur_h0 = 0, cur_h1 = 0, cur_h2 = 0, cur_h3 = 0, cur_flags = 0, explore_rng = 0x5Au;` (`static_assert(sizeof(ScalarState) == 28)`). Reset `explore_rng = 0x5Au` in `reset()` (nonzero LFSR seed).\n- **Fix Bug (a) \u2014 Eliminate Positive `NO_PREFETCH` Reward & Short 256-Cycle Timeout**:\n  - Extend `nopf_tbl_` expiration timeout from `256u` to `1024u` cycles in `on_demand()` and `record_nopf()` so sparse `gtrace_v2` gaps (`avg_gap = 390..830` cycles) do not falsely resolve as no-miss.\n  - In `resolve_nopf_entry()`: NEVER reward `NO_PREFETCH` positively (`rew = ne.miss_seen() ? (ne.bw_hi() ? -4 : -8) : (ne.bw_hi() ? 0 : -2);`).\n  - Hard invariant in `add_clamp_tile(cell, step, is_nopf)`: when `action == 0u`, clamp strictly to `[-48, 0]` (`q[0] <= 0` always); when `action != 0u`, clamp strictly to `[-48, 120]` (eliminating `-120` unrecoverable negative lockouts).\n- **Fix Bug (b) \u2014 Remove Self-Sabotaging `-24` OOB Penalty**:\n  - Delete the `if ((raw_off < 0 || raw_off >= 64) && q[a_raw] >= q0 + 2) td_update(..., -24, 0)` block in `operate()`. Previously this punished valid intra-page strides (`+1, +2, +4, +8, +32`) every time an access landed near the 4KB page edge! Strict 4KB containment remains 100% enforced by masking `pf_off < 0 || pf_off >= 64` and checking `(pf_cl >> 6) == ev.page` on every candidate.\n- **Fix Bug (c) \u2014 Slower Stable TD Rate, High-Gap `eval_tbl_` Stale Guard & Stronger Passive Recovery**:\n  - Change TD step in `td_update()` from `>> 4` (1/16 per tile = 1/8 effective) to `>> 5` (`(err >= 0) ? ((err + 16) >> 5) : -((-err + 16) >> 5)`, min step `+/-1` when `|err| >= 6`), matching Pythia's low-variance convergence under tile collisions.\n  - Soften low-BW unused penalty from `-16` to `-10` (`pen = slot.bw_hi() ? -24 : -10`), keeping positive hit rewards `+40` (timely) / `+24` (late).\n  - Raise `eval_tbl_` `stale_thresh = std::clamp<uint32_t>(scalars_.last_avg_fill_lat * 8u, 1536u, 8192u)` (was `* 3`, min 512). In `on_issue_confirmed()`, if the replaced `slot.filled_l2()` is true, only charge stale timeout if `age >= stale_thresh * 2u` (since `on_evict_l2` accurately catches unused L2 evictions!).\n  - In `on_demand()` passive discovery: when `ql < 18`, nudge by `(ql < 0) ? 4 : 3` up to tile cap `14` so observed intra-page deltas actively revive silenced tiles.\n- **Fix Bug (d) \u2014 Periodic O(1)-Amortized Q-Table Mean Reversion & Low-BW Bounded Exploration**:\n  - In `on_demand()`: increment `scalars_.access_cnt`. Every 64 accesses (`(scalars_.access_cnt & 63u) == 0u`), sweep 1 tile row (`row = scalars_.decay_cursor++ & 1023u`: rows `0..511` -> `q_pc_`, `512..767` -> `q_pc_delta_`, `768..1023` -> `q_zeropc_`, full sweep every 65,536 accesses = ~2M\u20134M insts): for all `a = 0..19`, if `v < 0` then `v += max(1, (-v) >> 3)` (thaws negative lockouts quickly); if `v > 0` then `v -= (v >> 4)` (gently adapts to phase changes).\n  - In `operate()`: when `max_deg == 0` AND `!rl_bw_hi && ev.dram_bw < 10u` (STRICTLY disabled for `dram_bw >= 10` so LimitBW and 4C MC incur zero extra traffic!), advance 8-bit Galois LFSR (`explore_rng = (explore_rng >> 1) ^ (uint8_t(-(explore_rng & 1u)) & 0xB8u)`). With 1/64 probability (`(explore_rng & 63u) == 0u`), select the highest-Q strictly in-bounds action `a >= 1` with `q[a] >= -16` (tie-breaking by smallest `|ACTIONS[a]|`), emit 1 single candidate with `fill_l2 = false`, `priority = 115`, low-conf bucket `(is_zeropc ? 4 : 0) | (first_touch ? 2 : 0)`, and return `1` (skipping `record_nopf`).\n- **Compile-time verification in `agent_l2c.h`**:\n  - Update `static_assert(HW_STORAGE_BYTES == 129568, ...)` and retain `static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES)`. Zero shared mutable static/global state; 100% 4C multi-core clean; strict `(pf_cl_addr >> 6) == ev.page`.",
+      "max_kb_budget": 2.75,
+      "slug": "s4_rl_long_horizon_256tile",
+      "specialist_filename": "specialists/s4_rl_tile_offset.hpp",
+      "target_mechanism": "Long-horizon RL Q-table stability, non-positive NO_PREFETCH reward, OOB-penalty bugfix, bounded low-BW exploration, and 2x PC/Zero-PC tile capacity (with lossless s3 SoA packing)",
+      "title": "Long-Horizon Non-Locking 256-Tile RL Offset Engine (s4 + Lossless s3 SoA Packing)",
+      "why_helps_3track_and_long_horizon": "Directly fixes the proven 25M-100M gtrace_v2 silence regression (where merced_0031 flipped from +2.88% to -1.54% as s4 dropped to 10K/M prefetches vs Pythia's 52K/M) by eliminating all four lockout mechanisms: positive NO_PREFETCH rewards, the self-sabotaging -24 page-edge OOB penalty, false 512-cycle stale timeouts on 390-830 cycle server gaps, and unrecoverable -120 negative collisions across 5,000+ PCs. Doubling q_pc_ (128->256) and q_zeropc_ (64->128) via 100% lossless s3 SoA packing cuts PC and PC=0x0 hash collisions in half across gtrace_v2, Graph/GAP/bc (34.5% zero-PC), SPEC17/xalancbmk (29% zero-PC), mcf, and ai-ml (mb_00-mb_03, mb_06-mb_07). Strictly gating 1/64 exploration probes to dram_bw < 10 preserves 1C LimitBW and 4C MC shared-DRAM efficiency while periodic Q-table mean reversion guarantees continuous adaptation across 50M-200M instruction horizons."
+    },
+    {
+      "detailed_cpp_spec": "Primary files: `tasks/dpc4/agent_l2c/specialists/tuning_true_bw_l2_policy.hpp`, `tasks/dpc4/agent_l2c/specialists/tuning_bw_timeliness.hpp`, `tasks/dpc4/agent_l2c/agent_l2c.h` (`CreditTracker`), and dispatch glue in `tasks/dpc4/agent_l2c/agent_l2c.cc`.\nZero edits to `s0`, `s1`, `s2`, `s3`, `s4`, `s5`, or `s6`! Net storage delta: **+1,024 B** (`126,752 B -> 127,776 B <= 131,072 B`).\n\n### 1. Upgrade `CreditTracker` (`agent_l2c.h`: 4,096 B -> 5,120 B, +1,024 B) to O(4) 512-Entry Wrap-Safe Set-Associative Tracker\n- Replace the 256-entry `O(256)` linear-scan ring (`ring_` + `issue_cycles_`) with a `128 sets x 4 ways = 512 entries` set-associative tracker:\n  - `struct CreditEntry { uint16_t cl_tag16 = 0; uint16_t issue_q4 = 0; uint16_t pc_sig = 0; uint8_t meta = 0; uint8_t state_lru = 0; };` (`static_assert(sizeof(CreditEntry) == 8)`).\n    - `cl_tag16`: upper 16 bits of 64-bit `hash_cl64(cl_addr)` (non-zero; combined with 7-bit set index = 23-bit cache-line identity).\n    - `issue_q4`: `(now_cycle >> 2) & 0xFFFFu` (262,144-cycle wrap, 4-cycle precision).\n    - `meta`: `[2:0]=spec_id, [5:3]=bucket_id, [6]=bw_hi, [7]=fill_l2`.\n    - `state_lru`: `[2:0]=state (0=empty, 1=issued, 2=demanded_inflight, 3=filled, 4=done), [4:3]=lru (0..3)`.\n  - Storage accounting: `table_[128][4]` = 4,096 B + `counters_[8][8][2]` = 512 B + `late_counters_[8][8][2]` = 512 B -> exact `STORAGE_BYTES = 5,120 B` (`BASE_STORAGE_BYTES = 3,584 B`, `TIMING_STORAGE_BYTES = 1,536 B` so `TUNING_STORAGE_BYTES` remains 5,824 B <= 6,144 B; remove unused `head_`, verify `sizeof(CreditTracker) == 5120`).\n- **O(4) Lookup & Wrap-Safe Victim Policy**:\n  - `is_inflight`, `on_demand`, `on_cache_fill`, `on_evict_l2`, and `record_issue` all probe ONLY the 4 ways of `table_[hash_cl64(cl_addr) & 127u]`.\n  - In `record_issue(..., uint32_t avg_fill_lat, PcThrottleFilter& pc_filter, TrueBwL2Policy& bw_policy)`:\n    - Compute `stale_thresh = std::clamp<uint32_t>(avg_fill_lat * 8u, 1024u, 8192u)`.\n    - Victim priority among 4 ways: (1) matching `cl_tag16` or `state == 0` or `state == 4`, (2) oldest stale way (`elapsed >= stale_thresh`), (3) LRU way (`lru == 3`).\n    - **Wrap-safe outcome accounting**: when replacing a victim with `state == 1u`, charge useless ONLY if `elapsed >= stale_thresh` (NEVER falsely charge young inflight prefetches as useless during high-MLP / high-latency bursts!). When replacing `state == 3u` (filled in L2), charge useless ONLY if `elapsed >= stale_thresh * 2u` (since `on_evict_l2` catches true unused L2 evictions accurately!).\n    - Feed every confirmed useful hit (`on_demand`) and genuine useless outcome (`on_evict_l2` or verified stale eviction) to `bw_policy.record_core_outcome(useful, bw_hi)`.\n- **Long-Horizon Counter Decay (0 B extra)**:\n  - Add `void periodic_decay(uint64_t access_seq)`: every 1,024 accesses (`(access_seq & 1023u) == 0u`), decay 1 of the 128 `(s, b, bw)` buckets in `counters_` and `late_counters_` (full sweep every 131,072 accesses = ~3M\u20135M insts): if `total >= 64`, halve `(hits, total)` preserving floor `hits = max(1, hits >> 1), total = max(4, total >> 1)` (same for `late_counters_`).\n\n### 2. Periodic Half-Life Aging in `PcThrottleFilter` (`tuning_bw_timeliness.hpp`: 4,096 B, +0 B)\n- Add `void periodic_decay(uint64_t access_seq)` called on every `prefetcher_cache_operate`:\n  - Every 128 accesses (`(access_seq & 127u) == 0u`), select `idx = (access_seq >> 7) & (NUM_ENTRIES - 1u)`: if `pc_tag != 0`, shift `useful >>= 1; useless >>= 1;`, and clear `pc_tag = 0` when both reach 0.\n  - Full 1,024-entry table decays by 1 half-life every 131,072 accesses (~3M\u20135M insts), guaranteeing that PCs noisy during warmup/phase 1 thaw cleanly and are never permanently locked out 50M\u2013100M instructions later!\n\n### 3. Shared-DRAM / LimitBW & 4C MC Noisy-Neighbor Shutoff in `TrueBwL2Policy` (`tuning_true_bw_l2_policy.hpp`: 128 B, +0 B)\n- Carve 16 B from the existing 48 B `reserved_` array (keeping exact `sizeof(TrueBwL2Policy) == 128` with 4B-aligned fields first):\n  - `uint32_t mc_neighbor_drops_ = 0;` (offset 80)\n  - `uint32_t llc_pollute_drops_ = 0;` (offset 84)\n  - `uint16_t core_useful_win_ = 48;` (offset 88, Jeffreys prior 48/80 = 0.60)\n  - `uint16_t core_total_win_ = 80;` (offset 90)\n  - `uint16_t core_hibw_useful_ = 24;` (offset 92, prior 24/40 = 0.60)\n  - `uint16_t core_hibw_total_ = 40;` (offset 94)\n  - `std::array<uint8_t, 32> reserved_{};` (offset 96..127)\n- Implement `record_core_outcome(bool useful, bool bw_hi)`: halves `(core_useful_win_, core_total_win_)` at `>= 512` (and hi-BW pair at `>= 256`), then increments.\n- Implement helpers:\n  - `double core_accuracy() const` = `double(core_useful_win_) / double(core_total_win_)`.\n  - `bool is_noisy_neighbor(uint8_t dram_bw, uint8_t bw_pressure) const`: returns true iff `(dram_bw >= 11u || bw_pressure >= 3u) && core_total_win_ >= 112u && core_accuracy() < 0.45`.\n  - `bool is_high_acc_core() const`: returns `core_total_win_ >= 112u && core_accuracy() >= 0.72`.\n- **Update `decide_action(...)` & `decide_fill_l2(...)` \u2014 STRICTLY preserve `FullBW` (`dram_bw < 10 && bw_pressure <= 1`) untouched!**:\n  - When `dram_bw < 10u && bw_pressure <= 1u`: keep 100% identical to Round 5 (zero FullBW throttling!).\n  - When `bw_pressure == 2u && dram_bw < 11u`: keep gentle onset behavior.\n  - When **`dram_bw >= 11u || bw_pressure >= 3u`** (TRUE LimitBW / 4C MC shared-DRAM contention):\n    1. **Strict `<45%` Hard Waste Cut**: if `samples >= 16u && prec < 0.45`, drop immediately (allow only 1/128 recovery probe as `FillL2` when `prec >= 0.30 && dram_bw <= 13u && mshr_occ < 0.80`).\n    2. **Per-Core Noisy-Neighbor Shutoff**: if `is_noisy_neighbor(dram_bw, bw_pressure)` and `(samples < 16u || prec < ((dram_bw >= 12u) ? 0.68 : 0.58))`: drop (`++mc_neighbor_drops_`), allowing only 1/64 recovery probe when `prec >= 0.45 && dram_bw <= 12u`. Individual buckets with verified `prec >= 0.75` always continue firing!\n    3. **Disable Speculative LLC-Only Fills (`FillLLC`) at `dram_bw >= 11u`**: never pollute the shared 12 MB LLC or waste DRAM bursts on medium-confidence LLC-only prefetches! Compute `l2_thresh = (dram_bw >= 13u) ? 0.65 : (is_high_acc_core() ? 0.55 : 0.60)`. Return `FillL2` iff `(prec >= l2_thresh && (mshr_occ < 0.90 || prec >= 0.75))` or `(samples < 12u && spec_wants_l2 && !is_noisy_neighbor(dram_bw, bw_pressure) && mshr_occ < 0.85 && dram_bw <= 12u)`; otherwise `++llc_pollute_drops_; return IssueAction::Drop;`.\n- **Dispatch alignment in `agent_l2c.cc`**:\n  - Call `pc_filter_.periodic_decay(access_seq_)` and `credit_.periodic_decay(access_seq_)` once per operate; pass `bw_policy_` to `credit_.on_demand`, `credit_.record_issue`, and `credit_.on_evict_l2`.\n  - Fix the saturated-BW `s4_hiconf_emitted` override: when `bw >= 11u`, do NOT boost `max_spatial` above `2u` (or `1u` at `bw >= 14u`) unless `bw_policy_.is_high_acc_core()`, and when `bw_policy_.is_noisy_neighbor(bw, bw_pressure)`, cap `max_spatial = 1u` (preserving `high_acc_cap` exclusively for verified `prec >= 0.75` buckets).\n  - In `s0` / `s1` paths under `bw >= 11u`: when `bw_policy_.is_noisy_neighbor(bw, bw_pressure) && prec < 0.65`, drop instead of issuing `fill_l2 = false` LLC-only prefetches; disable `s0`/`s1` cold LLC probes when `bw >= 13u`.\n- Update `static_assert(HW_STORAGE_BYTES == 127776, ...)` in `agent_l2c.h`. Zero static mutable state; strict `(pf_cl_addr >> 6) == ev.page`.",
+      "max_kb_budget": 1,
+      "slug": "credit_o4_mc_bw_guard",
+      "specialist_filename": "specialists/tuning_true_bw_l2_policy.hpp",
+      "target_mechanism": "O(4) 512-entry wrap-safe CreditTracker, periodic PcThrottleFilter aging, and dram_bw>=11 4C MC / LimitBW noisy-neighbor & shared-LLC pollution shutoff",
+      "title": "O(4) 512-Entry Wrap-Safe CreditTracker, Aging PcThrottleFilter & 4C MC Shared-DRAM/LLC Noisy-Neighbor Guard",
+      "why_helps_3track_and_long_horizon": "Directly optimizes the official 3-track DPC-4 score (1/3 FullBW + 1/3 LimitBW + 1/3 4C MC HarmonicSpeedup) AND 25M-100M stability. In 4C MC, cores running low-accuracy workloads (mcf_s, xalancbmk, GAP/bc, gtrace_v2/yankee, merced \u2014 exposed in mb_08) currently issue 35-45% accuracy prefetches and FillLLC fills under dram_bw >= 11 that starve co-running cores on the shared 4800 MTPS DRAM channel and evict their lines from the shared 12 MB LLC; cutting <45% buckets, disabling speculative FillLLC at dram_bw >= 11, and backing off <45% noisy-neighbor cores while letting >=72% accurate cores keep firing protects HarmonicSpeedup and LimitBW without touching FullBW (dram_bw < 10). Upgrading CreditTracker from a 256-entry O(256) ring to a 512-entry O(4) set-associative wrap-safe tracker stops false-useless penalties on high-latency/long-gap prefetches (LimitBW, 4C MC, gtrace_v2) and speeds up simulation, while periodic half-life decay on PcThrottleFilter and CreditTracker counters prevents permanent lockouts across 50M-200M instruction horizons."
+    },
+    {
+      "detailed_cpp_spec": "Primary files: `tasks/dpc4/agent_l2c/specialists/s6_timeliness_lead_streamer.hpp`, `tasks/dpc4/agent_l2c/specialists/s5_page_footprint_velocity.hpp`, and isolated s5/s6 call-site wiring in `tasks/dpc4/agent_l2c/agent_l2c.cc`.\nZero edits to `s0`, `s1`, `s2`, `s3`, `s4`, `CreditTracker`, `PcThrottleFilter`, or `TrueBwL2Policy`! Net storage delta: **0 B** (`HW_STORAGE_BYTES == 126,752 B` exact).\n\n### 1. Activate Per-Stream Closed-Loop Timeliness & Pollution Control in `TimelinessLeadStreamer` (`s6_timeliness_lead_streamer.hpp`: 7,296 B, +0 B)\n- **Activate existing idle SRAM counters (0 B added)**:\n  - `StreamDensityEntry` ALREADY allocates `uint8_t pf_useful, pf_total, late_cnt` (384 B currently unused!).\n  - Repurpose `TimelinessState::pad[0]` as `uint32_t access_cnt = 0` and `pad[1]` as `uint32_t s6_throttled_cnt = 0` (`uint32_t pad[10]{}` remaining -> exact 64 B).\n- **Wire Per-Stream Useful/Late Tracking & Long-Horizon Half-Life Aging**:\n  - In `mark_prefetched(uint64_t page, uint8_t offset)`: ONLY when bit `offset` in `e->touched_mask` was previously `0` (prevents double-counting), set bit in `touched_mask`, update frontier, and increment `density_table_[e->ctx_idx()].pf_total` (halving `pf_useful, pf_total, late_cnt` whenever `pf_total >= 120u`).\n  - In `observe(const AccessEvent& ev, uint32_t avg_fill_lat)`:\n    - Increment `state_.access_cnt`. Every 256 accesses (`(state_.access_cnt & 255u) == 0u`), decay 1 slot `idx = (state_.access_cnt >> 8) & 127u` in `density_table_`: `d.pf_useful >>= 1; d.pf_total >>= 1; d.late_cnt >>= 1;` (full sweep every 32,768 accesses = ~1M\u20133M insts so phase changes over 25M\u2013100M never lock stale!).\n    - When `!bit_was_zero` (hitting a previously touched/prefetched line): look up `auto& d = density_table_[e.ctx_idx()]`. If `ev.useful_prefetch`: increment `d.pf_useful` (clamped `<= d.pf_total`). Else if `ev.cache_hit == 0u`: increment both `d.pf_useful` (clamped `<= d.pf_total`) and `d.late_cnt` (clamped `<= d.pf_useful`).\n  - Helper `query_stream_perf(uint64_t ip, int8_t dom_delta, double& out_acc, double& out_late, uint8_t& out_tot) const`: reads matched `density_table_` slot (PC slot `0..111` with `ctx_tag` match, or zero-PC delta slot `112..127`).\n- **Fix `s6` Pollution on High-MPKI / Sparse Server & Graph Traces (`mb_08`: `GAP/bc`, `gtrace_v2/yankee`)**:\n  - Update `operate_zeropc_and_spatial_boost(...)` to accept separate high-conf `(s6_hi_prec, s6_hi_late, s6_hi_samples)` and low-conf `(s6_lo_prec, s6_lo_late, s6_lo_samples)` stats from `agent_l2c.cc` (eliminating the current bug where low-conf streaming rode on high-conf bucket precision!).\n  - In `s6` Part A: select bucket stats matching `hi_conf = (e->delta_conf >= 5u)`, and check per-stream `query_stream_perf`:\n    - If `st_tot >= 16u`: if `(bw_pressure >= 2u && st_acc < 0.50)` or `(bw_pressure <= 1u && st_acc < 0.28)`, suppress Part A (allowing only 1/32 recovery probe at `bw_pressure == 0u`, `++state_.s6_throttled_cnt`). If `st_acc < 0.45`, cap `max_lead <= 4u`, `budget = 1u`, `fill_l2 = false`.\n- **Stronger Physics-Based Anti-Late Frontier Jump (`mb_01`, `mb_04`, `mb_05`: `stories110M`, `sd`, `GAP/pr`, `lbm`, `xalancbmk`)**:\n  - In BOTH `compute_lead_window(...)` (which drives `s1_ip_stride` and `s0_next_line`) AND `s6` Part A (zero-PC & bi-directional streamer):\n    - Combine bucket `late_rate` with per-stream `st_late` (when `st_tot >= 12u`): `eff_late = std::max(late_rate, st_late)`.\n    - Under `bw_pressure == 0u`, raise `max_lead` from `16u` -> `20u` when `samples >= 16u && prec >= 0.80 && eff_late >= 0.55` (strictly bounded within `[0, 63]` on the 4KB page!).\n    - Upgrade anti-late frontier jump: when `samples >= 16u && eff_late > 0.45 && prec >= 0.62 && bw_pressure <= 1u && dt * 2u < fill && end_k >= 4u`, compute `skip = (eff_late >= 0.65) ? ((raw_lead * 3u) >> 3) : (raw_lead >> 2)` and set `start_k = clamp(skip, 1u, min(6u, end_k - 1u))` so fast dense streams skip doomed `k=1..4` lines and land prefetches BEFORE demand! Keep `bw_pressure >= 2u` strictly BW-safe (`start_k <= 3`, `end_k <= 8` at bp=2 / `<= 5` at bp=3 only when `prec >= 0.78`).\n- **Expanded Multi-Specialist Late-Offset Lead Booster (`s6` Part B)**:\n  - Extend Part B (strictly gated to `bw_pressure <= 1u`) to extrapolate late strided offsets not only from `s3` and `s5`, but also from high-confidence `s2` (`page_delta_sig`, `bucket & 1 != 0`) and `s4` (`rl_tile_offset`, `bucket & 1 != 0`).\n  - Under `bw_pressure == 0u`, trigger extrapolation when `p_prec >= 0.58 && p_late >= 0.50` (keep `p_prec >= 0.70 && p_late > 0.45` at `bw_pressure == 1u`). Emit `mult = 2`, `mult = 3` (if `raw_lead >= 5u`), and `mult = 4` (if `bw_pressure == 0u && p_prec >= 0.75 && p_late >= 0.60 && raw_lead >= 8u`), strictly checking `0 <= t_off < 64` and `(pf_cl >> 6) == ev.page`.\n\n### 2. Precision-Gated, Anti-Late & 2-Delta-Resilient Velocity/Footprint Upgrade (`s5_page_footprint_velocity.hpp`: 12,304 B, +0 B)\n- **Closed-Loop Pollution Gating across ALL BW Tiers (`mb_08` fix for `s5` on `GAP/bc`, `gtrace_v2/yankee`, `mcf_s`)**:\n  - Pass `(vel_prec, vel_late, vel_samples, sfpt_prec, sfpt_late, sfpt_samples)` from `agent_l2c.cc` into `s5::operate(...)`.\n  - Mode A (Velocity-Matched Frontier Sweep):\n    - If `vel_samples >= 16u && vel_prec < 0.30 && bp <= 1u`: suppress (except 1/16 probe of 1 line with `fill_l2 = false` when `bp == 0u`).\n    - If `vel_samples >= 16u && vel_prec < 0.48 && bp >= 2u`: suppress completely.\n    - Scale `lead_cap` / `burst_cap` by empirical accuracy: at `bp == 0u`, require `vel_prec >= 0.65` for full `lead_cap = 14, burst_cap = 4..6`; cap cold start (`vel_samples < 16u`) conservatively at `lead_cap = 4, burst_cap = 2`; cap marginal (`0.30 <= vel_prec < 0.50`) at `lead_cap = 3, burst_cap = 1, fill_l2 = false`.\n  - Mode B (SFPT Spatial Footprint Replay):\n    - If `sfpt_samples >= 16u && sfpt_prec < 0.30 && bp <= 1u`: suppress (except 1/16 1-line probe at `bp == 0u`); if `sfpt_samples >= 16u && sfpt_prec < 0.50 && bp >= 2u`: suppress completely; raise `min_conf` by +1 when `sfpt_samples >= 16u && sfpt_prec < 0.50`.\n- **Anti-Late Frontier Jump (Mode A) & Timeliness-Shifted Dense Replay (Mode B)**:\n  - Mode A: when `vel_samples >= 16u && vel_late >= 0.45 && vel_prec >= 0.62 && bp <= 1u && lead >= 4u`, compute `start_k = clamp((vel_late >= 0.65) ? ((lead * 3u) >> 3) : (lead >> 2), 1u, min(5u, lead - 1u))` and sweep `k = start_k..lead`.\n  - Mode B: when `sfpt_samples >= 16u && sfpt_late >= 0.45 && sfpt_prec >= 0.65 && bp <= 1u && ent->popcnt >= 16u`, skip `skip_n = (sfpt_late >= 0.65) ? 2u : 1u` nearest pending bits in travel direction (ONLY when `__builtin_popcountll(pending) > skip_n + 1`) so SFPT prefetches land ahead of fast demand streams.\n- **2-Delta Monotone Stride Resilience & Long-Horizon SFPT Aging (0 B extra)**:\n  - In `ActivePage` stride update: when `d` and `dom_stride` have the same sign, `1 <= |d| <= 4`, `1 <= |dom_stride| <= 4`, and `|d - dom_stride| <= 2` (alternating/OoO non-unit small-stride runs in `mb_00`, `mb_06`, `mb_07`), preserve `stride_conf >= 2u` once `popcount(demand_mask) >= 4` and smoothly retain the smaller-magnitude step rather than dropping confidence to 1.\n  - Every 1,024 calls to `s5::operate` (`(stats_.lru_tick & 1023u) == 0u`), check 1 SFPT set `(stats_.lru_tick >> 10) & 127u`: decrement `conf` by 1 if `conf > 2` (full sweep every 131K accesses = ~3M\u20135M insts) so stale phase-1 spatial footprints gracefully yield over 25M\u2013100M horizons.\n- Verify `static_assert(HW_STORAGE_BYTES == 126752)` passes unchanged; zero static mutable state; strict `(pf_cl_addr >> 6) == ev.page`.",
+      "max_kb_budget": 0,
+      "slug": "s6_s5_timeliness_pollution_ctrl",
+      "specialist_filename": "specialists/s6_timeliness_lead_streamer.hpp",
+      "target_mechanism": "Per-stream closed-loop timeliness frontier jump, multi-specialist late-offset extrapolation, and accuracy-gated velocity/footprint pollution suppression in s6 & s5",
+      "title": "Per-Stream Closed-Loop Timeliness Frontier & Pollution-Gated Velocity/Spatial Engine (s6 + s5)",
+      "why_helps_3track_and_long_horizon": "Simultaneously addresses the two dominant minibatch failure modes across all 4 suites at zero extra SRAM cost: (1) Eliminates 40%-100% late-prefetch buckets (mb_04, mb_05) and multi-step intra-page lookahead gaps (mb_00-mb_03, mb_06-mb_07) on ai-ml/stories110M, ai-ml/sd, Graph/GAP/pr, SPEC17/lbm, and SPEC17/xalancbmk by upgrading anti-late frontier jumps (up to lead 20 under unloaded FullBW), activating s6's dormant per-stream late_cnt telemetry, shifting dense SFPT replays ahead of demand, and extending s6 Part B late-offset extrapolation to s2/s3/s4/s5; (2) Directly cuts the mb_08 useless-pollution buckets in s5 and s6 on Graph/GAP/bc, gtrace_v2/yankee, and SPEC17/mcf_s by fixing s6's high/low-confidence bucket aliasing, enforcing per-stream accuracy gating in s6, and gating s5 Mode A/B on empirical vel_prec/sfpt_prec across all BW tiers \u2014 protecting 1C LimitBW and 4C MC shared DRAM. Periodic O(1) half-life aging of s6 density_table_ and s5 SFPT guarantees clean phase adaptation across 25M-100M+ horizons."
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "cluster_id": "mb_00",
+  "category": "intra_page_spatial_miss",
+  "total_events": 6,
+  "distinct_families": 6,
+  "total_impact": 294056.0000,
+  "events": [
+    {
+      "example_id": "spec_mcf_1554B",
+      "family": "SPEC17/605.mcf",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 255742.0000,
+      "summary": "intra_4KB_page_misses=255742 (zero_pc_share=70.7%) avg_unique_lines_per_missed_4KB_page=47.9/64 bw_miss_quartiles=[147477,109108,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={-1:46673,-3:33413,-4:23159,-2:22304,1:14769,4:9110,-7:8329,3:7573}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={-3:117911,-7:99061,-6:90458,-4:82935,-10:82615,-5:82318}",
+      "features": {"fullbw_ipc":"0.663327","l2c_mpki":"37.791424","limitbw_ipc":"0.475100","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_cf",
+      "family": "Graph/Ligra/CF",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 15889.0000,
+      "summary": "intra_4KB_page_misses=15889 (zero_pc_share=39.4%) avg_unique_lines_per_missed_4KB_page=8.9/64 bw_miss_quartiles=[19696,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:10127,2:987,-1:761,3:657,-2:448,5:212,-3:189,4:171}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:7462,3:4622,4:4580,5:4259,6:3829,7:1999}",
+      "features": {"fullbw_ipc":"0.750648","l2c_mpki":"6.623493","limitbw_ipc":"0.566458","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_bf",
+      "family": "Graph/Ligra/BellmanFord",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 14009.0000,
+      "summary": "intra_4KB_page_misses=14009 (zero_pc_share=88.4%) avg_unique_lines_per_missed_4KB_page=63.7/64 bw_miss_quartiles=[94,14226,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:10774,2:991,-1:327,4:316,3:270,7:224,5:183,-3:168}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={3:11934,2:11562,4:11284,5:10592,6:9053,7:2810}",
+      "features": {"fullbw_ipc":"2.212680","l2c_mpki":"0.955499","limitbw_ipc":"0.893456","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_bfscc",
+      "family": "Graph/Ligra/BFSCC",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 5875.0000,
+      "summary": "intra_4KB_page_misses=5875 (zero_pc_share=98.4%) avg_unique_lines_per_missed_4KB_page=63.6/64 bw_miss_quartiles=[21,5984,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:5384,2:160,3:128,-2:84,-1:59,4:28,-3:27,6:3}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:5457,3:5454,4:5425,5:5241,6:5062,1:309}",
+      "features": {"fullbw_ipc":"1.670588","l2c_mpki":"0.112000","limitbw_ipc":"0.570397","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "spec_xalan_592B",
+      "family": "SPEC17/623.xalancbmk",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 1767.0000,
+      "summary": "intra_4KB_page_misses=1767 (zero_pc_share=73.7%) avg_unique_lines_per_missed_4KB_page=6.8/64 bw_miss_quartiles=[1926,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:431,-1:278,-2:151,2:78,-6:50,-3:49,4:48,10:45}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={-2:478,-3:439,-1:435,-4:363,1:354,2:351}",
+      "features": {"fullbw_ipc":"1.331441","l2c_mpki":"0.293500","limitbw_ipc":"1.308086","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "spec_nab_7928B",
+      "family": "SPEC17/644.nab",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 774.0000,
+      "summary": "intra_4KB_page_misses=774 (zero_pc_share=80.9%) avg_unique_lines_per_missed_4KB_page=36.7/64 bw_miss_quartiles=[814,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:621,2:21,-1:13,3:9,13:7,4:6,5:5,-13:5}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={4:587,3:581,2:581,5:569,6:545,7:46}",
+      "features": {"fullbw_ipc":"2.161637","l2c_mpki":"0.086500","limitbw_ipc":"2.154031","pattern":"intra_4kb_page","pc":"page_oracle"}
+    }
+  ]
+}

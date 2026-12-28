@@ -1,0 +1,151 @@
+{
+  "miner_outputs": [
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Throttle multi-step lookahead when bus bandwidth utilization (avg_bw) exceeds 3.0 to prevent L2/LLC bandwidth saturation under 800 MTPS LimitBW constraints.",
+          "estimated_kb": 2,
+          "failure_category": "page_cross_miss",
+          "families_affected": [
+            "SPEC17/605.mcf",
+            "Graph/Ligra/CF",
+            "SPEC17/623.xalancbmk"
+          ],
+          "hardware_heuristic_idea": "Implement a Cross-Page Stride Continuation Buffer (CPCB) that records active stride state upon reaching a page boundary and pre-translates/issues prefetches into the adjacent 4KB page frame using page offset wrap-around logic.",
+          "mechanism": "IP stride prefetchers drop streams when memory accesses cross 4KB page boundaries (61% to 97% cross-page ratio across mcf, ligra, and xalan), causing severe L2 miss residuals at page transitions.",
+          "observed_pattern_evidence": "High cross_page percentages (63.7% in mcf, 91.4% in ligra, 96.2% in nab) combined with oracle next deltas continuing seamlessly across page offsets."
+        },
+        {
+          "bw_safety_note": "Limit lookahead degree to 2 when limitbw_ipc drops below 0.5.",
+          "estimated_kb": 4,
+          "failure_category": "page_cross_miss",
+          "families_affected": [
+            "SPEC17/605.mcf",
+            "SPEC17/623.xalancbmk",
+            "SPEC17/644.nab"
+          ],
+          "hardware_heuristic_idea": "Add a Multi-Step Stride Vector Table (MSVT) storing up to 4 recent deltas per instruction pointer to detect and prefetch non-unit stride and multi-step lookahead patterns (e.g. lookahead_2_4_deltas showing strong step-2, step-3, and step-4 recurrence).",
+          "mechanism": "Standard unit-stride prefetchers fail to capture multi-step and non-unit strides, whereas oracle signals show dense lookahead clusters at deltas 2, 3, and 4.",
+          "observed_pattern_evidence": "Significant lookahead_2_4_deltas counts (e.g., xalan lookahead deltas at 2, 3, 4 with thousands of occurrences) alongside large_deltas."
+        }
+      ],
+      "minibatch_id": "mb_00"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Throttle or raise confidence for aggressive next-line prefetching under low-bandwidth / high-MPKI pointer-chasing patterns like mcf to avoid severe useless cache pollution.",
+          "estimated_kb": 4,
+          "failure_category": "useless_pollution_bucket",
+          "families_affected": [
+            "SPEC17/605.mcf"
+          ],
+          "hardware_heuristic_idea": "Adaptive bandwidth-aware confidence gating or throttling table that dampens next-line prefetch aggressiveness when system bandwidth pressure is high or when cache MPKI exceeds thresholds.",
+          "mechanism": "Next-line prefetcher generates massive useless prefetches (140,632 useless events) with poor accuracy (16.1%) under low-BW conditions for pointer-chasing irregular workloads like mcf.",
+          "observed_pattern_evidence": "spec_mcf_1554B next_line bucket=1 issued=242,896 useless=140,632 acc=16.1% impact=140632.0"
+        },
+        {
+          "bw_safety_note": "Ensure ip_stride filtering or higher confidence requirement is enforced on stride streams that experience high late/useless ratios under memory congestion.",
+          "estimated_kb": 4,
+          "failure_category": "useless_pollution_bucket",
+          "families_affected": [
+            "SPEC17/605.mcf"
+          ],
+          "hardware_heuristic_idea": "Compact stride confidence counter table with feedback from L2 fill occupancy and recent bus/bandwidth congestion signals.",
+          "mechanism": "IP-stride prefetcher produces moderate useless pollution and late arrivals on pointer-heavy workloads when confidence thresholds fail to adapt to memory latency spikes.",
+          "observed_pattern_evidence": "spec_mcf_1554B ip_stride bucket=2 issued=2165 useless=196 late=189 acc=64.0% impact=196.0"
+        }
+      ],
+      "minibatch_id": "mb_01"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Requires confidence thresholding and throttle counters under 800 MTPS LimitBW to prevent saturating memory bandwidth during large pointer jumps.",
+          "estimated_kb": 4,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "SPEC17/605.mcf"
+          ],
+          "hardware_heuristic_idea": "Delta Pattern History Table (DPHT) indexed by PC hash and recent delta history to predict multi-step lookahead deltas (-3, -4, -7, -10).",
+          "mechanism": "Multi-delta cyclic pointer chasing sequences where current IP-stride prefetchers fail due to alternating or non-constant stride patterns.",
+          "observed_pattern_evidence": "SPEC mcf PCs (e.g., 0x402dc3, 0x402dfb) show complex oracle next deltas and lookahead_2_4 deltas despite high MPKI and multi-delta cycle patterns."
+        },
+        {
+          "bw_safety_note": "Strict check against page boundary limits and bandwidth throttling to avoid polluting L2 with cross-page speculative lines.",
+          "estimated_kb": 8,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "Graph/Ligra/CF",
+            "Graph/Ligra/BFSCC"
+          ],
+          "hardware_heuristic_idea": "Cross-Page Spatial Correlation Buffer (CSCB) that tracks page transition offsets and issues multi-line lookahead prefetches when cross_page exceeds 20-50%.",
+          "mechanism": "High cross-page access rates and multi-stride lookahead behavior where immediate unit-stride prefetchers miss spatial correlation across page boundaries.",
+          "observed_pattern_evidence": "Graph/Ligra workloads exhibit cross_page rates up to 51.5% with strong lookahead_2_4 deltas (strides 2, 3, 4) even when immediate stride is 1."
+        },
+        {
+          "bw_safety_note": "Use high-confidence filtering to prevent useless pollution on unaligned or dynamic indirect calls.",
+          "estimated_kb": 4,
+          "failure_category": "uncovered_pc_miss",
+          "families_affected": [
+            "Graph/Ligra/BellmanFord",
+            "Graph/Ligra/CF",
+            "Graph/Ligra/BFSCC"
+          ],
+          "hardware_heuristic_idea": "Lightweight Global Delta Frequency Buffer (GDFB) indexed by recent global access deltas to prefetch for anonymous or zero-PC (PC=0x0) access streams.",
+          "mechanism": "Severe miss concentration at PC=0x0 (indirect calls / pointer indirection) where PC-based IP-stride prefetchers fail completely.",
+          "observed_pattern_evidence": "PC=0x0 accounts for major impact scores (e.g., 13584, 7229, 5929) across Ligra workloads with dominant stride / irregular patterns."
+        }
+      ],
+      "minibatch_id": "mb_02"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Prefetching earlier or increasing lookahead under low bandwidth should be gated by a congestion detector to avoid flooding the interconnect or worsening cache pollution.",
+          "estimated_kb": 16,
+          "failure_category": "late_prefetch_bucket",
+          "families_affected": [
+            "SPEC17/605.mcf",
+            "Graph/Ligra/CF",
+            "Graph/Ligra/BellmanFord",
+            "Graph/Ligra/BFSCC"
+          ],
+          "hardware_heuristic_idea": "Adaptive lookahead distance counter per stride tracker (incrementing lookahead when late prefetch rate is high and reducing when useless prefetch rate spikes)",
+          "mechanism": "Prefetches are arriving too late (high late rate up to 70-90%, low accuracy), indicating that the fixed prefetch distance or lookahead is insufficient to hide memory latency for streaming and stride patterns under low bandwidth conditions.",
+          "observed_pattern_evidence": "All 10 events fall into the late_prefetch_bucket with oracle signals pointing to increase_lookahead_distance_or_issue_earlier, spanning ip_stride and next_line specialists across mcf and graph workloads."
+        }
+      ],
+      "minibatch_id": "mb_03"
+    }
+  ],
+  "proposals": [
+    {
+      "detailed_cpp_spec": "Implement `agent_l2c_ns::DeltaSigSpecialist` in `specialists/s2_delta_sig.hpp` as a fixed-size, zero-heap-allocation, O(1) lookup prefetcher combining SPP/VLDP-style delta-signature chaining with an anonymous-PC (`ip == 0`) global delta fallback and cross-page continuity.\n\n### Data Structures & Exact Byte Accounting\n1. `PageSigEntry` (8 bytes, `static_assert(sizeof(PageSigEntry) == 8)`):\n   - `uint32_t superpage_tag`: upper bits of 16 KB superpage `(cl_addr >> 10)` so streams remain continuous across 4 KB page boundaries (`cl_addr >> 6`) without resetting.\n   - `uint16_t sig`: 12-bit compressed rolling 3-delta signature `((sig << 4) ^ encode_delta(d)) & 0x0FFF`, plus 4-bit confidence/validity.\n   - `uint8_t last_cl_off`: cache-line offset within the 16 KB superpage `(cl_addr & 0x3FF)` (wait: 16 KB = 256 CLs of 64B, so `cl_addr & 0xFF` fits in `uint8_t` cleanly for 16 KB!).\n   - `uint8_t flags`: valid bit + last_delta_sign/epoch.\n   - Table: `std::array<PageSigEntry, 1024>` direct-mapped (or 256 sets x 4 ways) indexed by `(cl_addr >> 8) & 1023` -> `1024 * 8 = 8,192` bytes.\n\n2. `PatternEntry` (8 bytes, `static_assert(sizeof(PatternEntry) == 8)`):\n   - `uint16_t tag`: upper bits of `(sig ^ pc_hash)` to prevent destructive aliasing (`pc_hash = 0` when `ip == 0`).\n   - `int8_t delta1`: primary predicted CL delta (clamped to `[-64, +63]`, non-zero).\n   - `int8_t delta2`: secondary predicted CL delta (for multi-branch / cyclic pointer deltas like `-3, -4, -7, -10`).\n   - `uint8_t conf1`: saturating 0..15 hit confidence for `delta1`.\n   - `uint8_t conf2`: saturating 0..15 hit confidence for `delta2`.\n   - `uint8_t total`: saturating 0..31 total observations (halved when `total == 31`).\n   - `uint8_t age`: 8-bit replacement/staleness counter.\n   - Table: `std::array<PatternEntry, 4096>` indexed by `(sig ^ (ip != 0 ? hash_pc(ip) : 0)) & 4095` -> `4096 * 8 = 32,768` bytes.\n\n3. `GlobalDeltaEntry` (4 bytes, `static_assert(sizeof(GlobalDeltaEntry) == 4)`) for `ip == 0` indirect/anonymous streams:\n   - `int8_t pred_delta`, `uint8_t conf`, `uint8_t total`, `uint8_t valid`.\n   - Table: `std::array<GlobalDeltaEntry, 512>` indexed by `global_sig & 511` -> `512 * 4 = 2,048` bytes.\n   - Plus scalar `LastGlobalState` (`uint64_t last_global_cl`, `uint32_t global_sig`, `int32_t last_global_delta`) = `16` bytes.\n\n- `static constexpr size_t STORAGE_BYTES = 8192 + 32768 + 2048 + 16;` // `43,024` bytes (42.02 KB).\n\n### Hot-Path Algorithm (`O(1)` per `prefetcher_cache_operate`)\n1. **Update & Learn**:\n   - Compute 16 KB superpage index `sp = cl_addr >> 8` and offset `off = cl_addr & 0xFF`.\n   - Probe `PageSigTable[sp & 1023]`. On tag match (`superpage_tag == (sp >> 10)`), compute `delta = int32_t(off) - int32_t(entry.last_cl_off)`. If `delta != 0 && abs(delta) <= 63`:\n     - Update `PatternTable[(entry.sig ^ pc_salt) & 4095]` by incrementing `conf1`/`conf2` if `delta == delta1`/`delta2`, else replacing the weaker slot when `total` allows, and halving counters at `total == 31`.\n     - Advance signature: `entry.sig = ((entry.sig << 4) ^ encode_delta(delta)) & 0x0FFF`; `entry.last_cl_off = off`.\n   - If `ip == 0` (anonymous indirect stream), also compute `g_delta = cl_addr - last_global_cl` (if `abs(g_delta) <= 63`) and update `GlobalDeltaTable[global_sig & 511]` and `global_sig`.\n2. **Speculative Lookahead Chaining (max 4 steps FullBW, max 2 steps LimitBW)**:\n   - Start with `cur_sig = entry.sig`, `cur_cl = cl_addr`, `path_conf = 1.0`.\n   - Loop `step = 0 .. (bw_hi ? 3 : 1)`:\n     - Lookup `PatternTable[(cur_sig ^ pc_salt) & 4095]`; if `ip == 0` and PatternTable confidence is below threshold, fallback to `GlobalDeltaTable[cur_sig & 511]`.\n     - Compute `step_conf = double(best_conf) / max(1, total)`. Multiply `path_conf *= step_conf`.\n     - Stop immediately if `path_conf < (bw_hi ? 0.30 : 0.50)`.\n     - Candidate `target_cl = cur_cl + best_delta`. Verify physical-page safety unless cross-page confidence is high (`path_conf >= (bw_hi ? 0.50 : 0.65)` and `((target_cl ^ cur_cl) >> 6)` differs by at most `+/-1` 4KB page).\n     - Emit prefetch candidate tagged with `spec_id = 2` into `agent_l2c` arbitration/CreditTracker.\n     - Advance `cur_sig = ((cur_sig << 4) ^ encode_delta(best_delta)) & 0x0FFF`, `cur_cl = target_cl`.\n\n### Integration in `agent_l2c.h` / `agent_l2c.cc`\n- Add `#include \"specialists/s2_delta_sig.hpp\"` and member `agent_l2c_ns::DeltaSigSpecialist s2_delta_sig_{};`.\n- Add `agent_l2c_ns::DeltaSigSpecialist::STORAGE_BYTES` to `HW_STORAGE_BYTES` (total ~56.5 KB <= 128 KB).\n- Invoke `s2_delta_sig_.operate(...)` alongside `s0` and `s1`, routing emissions through `CreditTracker` with `spec_id = 2`.",
+      "max_kb_budget": 42.5,
+      "slug": "delta_sig",
+      "specialist_filename": "s2_delta_sig.hpp",
+      "target_mechanism": "Multi-delta cyclic pointer sequences, lookahead 2-4 delta chains, and anonymous/zero-PC (ip == 0) indirect access streams across 16KB-continuous regions (uncovered_pc_miss & page_cross_miss across SPEC17/605.mcf, 623.xalancbmk, 644.nab and Graph/Ligra BellmanFord, CF, BFSCC).",
+      "title": "Signature-Based Multi-Delta & Zero-PC Correlation Specialist (SPP/VLDP Hybrid)",
+      "why_helps_fullbw_and_limitbw": "On FullBW (4800 MTPS), path-signature chaining captures non-constant cyclic deltas (e.g., -3, -4, -7, -10 in mcf and lookahead 2/3/4 patterns in xalancbmk/nab/Ligra) and continues across 4KB page boundaries via 16KB superpage indexing, while the global-delta fallback specifically recovers Ligra PC=0x0 indirect-call misses invisible to IP-stride. On LimitBW (800 MTPS), multiplicative path confidence (path_conf >= 0.50 floor, degree capped at 2) strictly prunes speculative chains before they waste scarce DRAM bus cycles, avoiding bandwidth saturation on irregular pointer chases."
+    },
+    {
+      "detailed_cpp_spec": "Implement `agent_l2c_ns::CrossPageOffsetSpecialist` in `specialists/s3_crosspage_offset.hpp` combining three orthogonal O(1) spatial-continuation components: a Cross-Page Stride Continuation Buffer (CPCB), a Best-Offset Learning Scoreboard (BOP), and a 2KB Spatial Footprint Region Table (SFRT).\n\n### Data Structures & Exact Byte Accounting\n1. `CrossPageStreamEntry` (16 bytes, `static_assert(sizeof(CrossPageStreamEntry) == 16)`):\n   - `uint64_t last_cl`: full cache-line address to compute true linear deltas across 4KB boundaries without truncation.\n   - `uint32_t pc_tag`: 32-bit hashed IP tag.\n   - `int8_t stride`: active CL stride (`[-63, +63]`).\n   - `uint8_t conf`: stride stability counter `0..15`.\n   - `uint8_t cross_conf`: cross-page continuation confirmation counter `0..7` (incremented when a stream cleanly crosses a 4KB boundary matching `stride`).\n   - `uint8_t lookahead_mask`: bitmask of validated multi-step offsets (`+2*stride`, `+3*stride`, `+4*stride`).\n   - Table: `std::array<CrossPageStreamEntry, 1024>` direct-mapped by `hash_pc(ip) & 1023` -> `1024 * 16 = 16,384` bytes.\n\n2. `BestOffsetTracker` (1,104 bytes):\n   - `std::array<uint32_t, 256> rr_table`: Recent-Requests circular hash filter storing `(cl_addr - offset)` tags (`256 * 4 = 1,024` bytes).\n   - `static constexpr std::array<int8_t, 32> OFFSETS` (ROM/constexpr, 0B RAM): covers unit and multi-step offsets `{1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 8, -8, 10, -10, 12, -12, 16, -16, 20, -20, 24, -24, 32, -32, 7, -7, 9, -9, 15, -15}`.\n   - `std::array<uint16_t, 32> offset_scores`: hit scores per offset in current learning epoch (`32 * 2 = 64` bytes).\n   - Control state (`uint32_t rr_head`, `uint16_t round_cnt`, `uint8_t best_idx`, `uint8_t phase`, `uint8_t best_score`, `uint8_t pad[7]`) = `16` bytes.\n\n3. `SpatialFootprintEntry` (16 bytes, `static_assert(sizeof(SpatialFootprintEntry) == 16)`):\n   - `uint32_t pc_region_tag`: hashed `(ip ^ (cl_addr >> 5))` identifying a 2 KB (32-CL) spatial window anchored near a 4 KB boundary or trigger offset.\n   - `uint32_t bitmap`: 32-bit learned spatial footprint relative to the 2 KB window base (allowing offsets within a struct/tile to wrap across 4 KB frames).\n   - `uint16_t accum_hits`: saturating usefulness/confidence counter.\n   - `uint8_t trigger_off`: 0..31 trigger line offset within the 2 KB window.\n   - `uint8_t epoch`: 8-bit age counter.\n   - `uint32_t last_cl_low`: low 32 bits of last base CL for footprint accumulation.\n   - Table: `std::array<SpatialFootprintEntry, 1024>` -> `1024 * 16 = 16,384` bytes.\n\n- `static constexpr size_t STORAGE_BYTES = 16384 + 1104 + 16384;` // `33,872` bytes (33.08 KB).\n\n### Hot-Path Algorithm (`O(1)` per `prefetcher_cache_operate` & `prefetcher_cache_fill`)\n1. **Cross-Page Stride Continuation (CPCB)**:\n   - On L2 access `(cl_addr, ip)`: probe `CPCB[hash_pc(ip) & 1023]`.\n   - Compute `delta = int64_t(cl_addr) - int64_t(entry.last_cl)`. Check if `(cl_addr >> 6) != (entry.last_cl >> 6)` (4 KB boundary crossed).\n   - If `delta == entry.stride`: increment `conf` (up to 15), and if boundary crossed, increment `cross_conf` (up to 7).\n   - When `conf >= (bw_hi ? 3 : 5)`, compute next candidate `cand = cl_addr + entry.stride * k` (`k = 1.. (bw_hi ? 4 : 2)`). If `cand` crosses into `page +/- 1`, permit emission **only** if `cross_conf >= (bw_hi ? 1 : 3)` and within 1 adjacent 4KB page (pre-translating physical page continuation safely only when `cross_conf` confirms contiguous allocation/page continuity).\n2. **Best-Offset Learning (BOP)**:\n   - On each miss/prefetch-hit, test one `OFFSETS[phase]` per cycle against `rr_table` (`cl_addr - OFFSETS[phase]` present?), incrementing `offset_scores[phase]`. Every 128 rounds, select `best_idx` with max score (`best_score`), reset scores, and insert `cl_addr` into `rr_table` on fills/evictions (`prefetcher_cache_fill`).\n   - If `best_score >= (bw_hi ? 8 : 16)`, emit `cl_addr + OFFSETS[best_idx]` (and second-best offset if `bw_hi` and score >= 20), prioritizing multi-step strides (`+2, +3, +4`) missed by `s0_next_line`.\n3. **2 KB Spatial Footprint Replay (SFRT)**:\n   - Train `bitmap` as lines within the active 2 KB window are touched; when a trigger offset repeats (`accum_hits >= (bw_hi ? 4 : 8)`), replay up to `bw_hi ? 3 : 2` high-frequency set bits from `bitmap` that fall within the same or validated adjacent 4 KB page.\n\n### Integration in `agent_l2c.h` / `agent_l2c.cc`\n- Add `#include \"specialists/s3_crosspage_offset.hpp\"` and `agent_l2c_ns::CrossPageOffsetSpecialist s3_crosspage_offset_{};`.\n- Add `CrossPageOffsetSpecialist::STORAGE_BYTES` to `HW_STORAGE_BYTES` (total ~47.6 KB <= 128 KB).\n- Forward `prefetcher_cache_fill` notifications to `s3_crosspage_offset_.on_fill(addr)` for `rr_table` training; arbitrate emissions with `spec_id = 3`.",
+      "max_kb_budget": 34,
+      "slug": "crosspage_offset",
+      "specialist_filename": "s3_crosspage_offset.hpp",
+      "target_mechanism": "4KB page-boundary stream drops (61%-97% cross-page rates) and clustered multi-step spatial offsets (+2, +3, +4) across SPEC17 (605.mcf, 623.xalancbmk, 644.nab) and Graph/Ligra (CF, BFSCC, BellmanFord).",
+      "title": "Cross-Page Stride Continuation, Best-Offset & 2KB Spatial Footprint Specialist",
+      "why_helps_fullbw_and_limitbw": "On FullBW (4800 MTPS), CPCB prevents IP-stride resets across the 63.7%-96.2% page transitions in mcf, xalancbmk, nab, and Ligra, while BOP + 2KB spatial footprints directly harvest the dense lookahead_2_4_deltas (+2, +3, +4) clusters in a single lookup. On LimitBW (800 MTPS), strict cross-page gating (cross_conf >= 3), high BOP learning floor (score >= 16), and degree capping (<= 2) ensure adjacent-page prefetches are issued only for proven contiguous/recurring spatial patterns, avoiding speculative cross-page pollution."
+    },
+    {
+      "detailed_cpp_spec": "Upgrade `agent_l2c.h` and `agent_l2c.cc` (`tuning_bw_timeliness`) to transform the existing `CreditTracker` and specialist orchestration into a closed-loop timeliness, pollution-gating, and bandwidth-aware fill-routing controller.\n\n### Data Structures & Exact Byte Accounting (added to `agent_l2c`)\n1. `RingTimestamps` inside `CreditTracker` (1,024 bytes):\n   - `std::array<uint32_t, RING_SIZE> issue_cycles{};` (`256 * 4 = 1,024` bytes) storing `(uint32_t)current_cycle_` when `record_issue` runs.\n2. `LateCounter` table inside `CreditTracker` (512 bytes):\n   - `struct LateCounter { uint16_t late = 1; uint16_t useful = 4; };` (4 bytes).\n   - `std::array<std::array<std::array<LateCounter, 2>, MAX_BUCKETS>, MAX_SPECS> late_counters_{};` (`8 * 8 * 2 * 4 = 512` bytes).\n   - On `on_demand(cl_addr, now_cycle)`: if `slot.state == 1` (demand arrived before eviction), check `elapsed = now_cycle - issue_cycles[idx]`. Also inspect ChampSim's `useful_prefetch` / `cache_hit` flag in `prefetcher_cache_operate`: if `!cache_hit` (demand missed L2 while prefetch was in-flight/MSHR) OR `elapsed < (avg_fill_lat_ >> 1)`, increment `late_counters_.late` (with `>> 1` halving at `useful >= 512`). Provides `double late_rate(spec_id, bucket_id, bw_hi)`.\n3. `PcThrottleFilter` (4,096 bytes, `static_assert(sizeof(PcThrottleEntry) == 4)`):\n   - `struct PcThrottleEntry { uint16_t pc_tag; uint8_t useful; uint8_t useless; };`\n   - `std::array<PcThrottleEntry, 1024> pc_filter_{};` (`1024 * 4 = 4,096` bytes).\n   - Tracks per-PC useless vs useful credit for `s0_next_line` and `s1_ip_stride` so high-MPKI pointer-chasing PCs (e.g. `mcf` producing 140k useless `next_line` fills at 16.1% acc) are individually throttled without disabling streaming PCs.\n4. `BwCongestionMonitor` (64 bytes):\n   - Sliding 4096-cycle window tracking `window_misses`, `window_fills`, `window_prefetches`, and exponential moving average `avg_fill_lat_` (updated in `prefetcher_cache_fill` via an MSHR-issue timestamp ring or fill-rate proxy, plus `prefetcher_cycle_operate` cycle counter).\n   - Computes real-time `bw_pressure` (`0=low, 1=mod, 2=high, 3=saturated`, corresponding to `avg_bw > 3.0` / high fill latency).\n\n- `static constexpr size_t TUNING_STORAGE_BYTES = 1024 + 512 + 4096 + 64;` // `5,696` bytes (5.56 KB).\n\n### Control Policy Upgrades in `agent_l2c.cc` (`O(1)` per access)\n1. **Adaptive Lookahead Distance Scaling (Fixes `late_prefetch_bucket`)**:\n   - Query `acc = credit_.precision(spec, bucket, bw_hi)` and `late = credit_.late_rate(spec, bucket, bw_hi)`.\n   - When `late > 0.35 && acc >= 0.45`: dynamically scale lookahead multiplier/degree from `1` up to `4` when `bw_pressure <= 1` (`bw_hi`), or cap strictly at `2` when `bw_pressure >= 2` (LimitBW congestion guard). Pass `lookahead_dist` hint to `s0_next_line` and `s1_ip_stride` so prefetches issue earlier (`addr + stride * dist`) to hide memory latency.\n2. **Pollution Suppression & Per-PC Backoff (Fixes `useless_pollution_bucket`)**:\n   - If `acc < 0.25` for `(spec, bucket, bw_hi)` (e.g. `s0_next_line` bucket=1 at 16.1% acc), suppress emission with a 7/8 probabilistic or cooldown gate (allowing only 1-in-8 probe issues so `CreditTracker` can re-enable if phase changes).\n   - Additionally check `pc_filter_[hash_pc(ip) & 1023]`: if `useless > 12 && useless > 3 * useful` (e.g., pointer-chasing PCs), gate off `s0_next_line` and raise required `s1_ip_stride` confidence from 2 to 4.\n3. **Confidence-Based L2 vs. LLC Fill Routing (`FILL_L2` vs. `FILL_LLC`)**:\n   - High confidence (`acc >= 0.50` and low PC useless ratio): `prefetch_line(..., FILL_L2, ...)`.\n   - Borderline confidence (`0.25 <= acc < 0.50`) or `bw_pressure >= 2` for medium-confidence strides: route to `FILL_LLC` (avoiding L2 pollution/eviction of hot working lines while still cutting DRAM latency) or drop if `bw_pressure == 3` (saturated LimitBW).\n\n### Compilation Check\n- `HW_STORAGE_BYTES` increases by `5,696` bytes (~20.1 KB total out of 131,072 bytes), cleanly passing `static_assert(HW_STORAGE_BYTES <= DPC4_L2C_BUDGET_BYTES)`.",
+      "max_kb_budget": 6,
+      "slug": "bw_timeliness",
+      "specialist_filename": "tuning_bw_timeliness",
+      "target_mechanism": "High late-prefetch ratios (70%-90% late_prefetch_bucket) and massive useless cache pollution (16.1% next_line acc / 140k useless fills, ip_stride late/useless under congestion) across SPEC17/605.mcf and Graph/Ligra (CF, BellmanFord, BFSCC).",
+      "title": "Closed-Loop Timeliness Scaling, Per-PC Pollution Gating & BW-Aware LLC Fill Routing",
+      "why_helps_fullbw_and_limitbw": "On FullBW (4800 MTPS), dynamically increasing lookahead distance up to 4 when late_rate > 0.35 and acc >= 0.45 eliminates late-arrival stalls across streaming/stride loops in both SPEC17 and Ligra, while per-PC throttling stops next_line from polluting L2 on mcf pointer chasing. On LimitBW (800 MTPS), real-time congestion monitoring caps lookahead at <= 2, suppresses < 0.25 accuracy (spec, bucket) pairs with probe-only backoff, and demotes borderline (0.25-0.50 acc) prefetches to FILL_LLC, cutting wasted DRAM bus traffic and preventing L2 cache thrashing."
+    }
+  ]
+}

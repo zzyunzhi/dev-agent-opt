@@ -1,0 +1,79 @@
+{
+  "cluster_id": "mb_00",
+  "category": "intra_page_spatial_miss",
+  "total_events": 7,
+  "distinct_families": 7,
+  "total_impact": 201440.0000,
+  "events": [
+    {
+      "example_id": "spec_mcf_1554B",
+      "family": "SPEC17/605.mcf",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 165368.0000,
+      "summary": "intra_4KB_page_misses=165368 (zero_pc_share=66.3%) avg_unique_lines_per_missed_4KB_page=47.5/64 bw_miss_quartiles=[65579,100682,21,0]",
+      "current_behavior": "top_same_page_miss_deltas={-3:26784,-1:19675,-4:17134,-2:11818,1:9226,-7:6099,4:5771,-10:5636}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={-7:65359,-3:61735,-10:61619,-6:49737,-4:42704,-5:36038}",
+      "features": {"fullbw_ipc":"0.772318","l2c_mpki":"28.284500","limitbw_ipc":"0.441830","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_cf",
+      "family": "Graph/Ligra/CF",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 18091.0000,
+      "summary": "intra_4KB_page_misses=18091 (zero_pc_share=44.6%) avg_unique_lines_per_missed_4KB_page=8.9/64 bw_miss_quartiles=[21905,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:12098,2:1080,-1:804,3:685,-2:521,5:201,-3:190,-4:155}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:9605,3:6938,4:6853,5:6337,6:5487,7:2262}",
+      "features": {"fullbw_ipc":"0.749800","l2c_mpki":"6.827993","limitbw_ipc":"0.569406","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_bf",
+      "family": "Graph/Ligra/BellmanFord",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 13060.0000,
+      "summary": "intra_4KB_page_misses=13060 (zero_pc_share=87.1%) avg_unique_lines_per_missed_4KB_page=63.6/64 bw_miss_quartiles=[88,13284,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:9757,2:983,4:327,-1:308,3:264,7:255,5:189,-3:179}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={3:10992,2:10600,4:10411,5:9656,6:8101,7:2735}",
+      "features": {"fullbw_ipc":"2.279303","l2c_mpki":"0.982999","limitbw_ipc":"0.916058","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "graph_ligra_bfscc",
+      "family": "Graph/Ligra/BFSCC",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 2342.0000,
+      "summary": "intra_4KB_page_misses=2342 (zero_pc_share=95.2%) avg_unique_lines_per_missed_4KB_page=63.6/64 bw_miss_quartiles=[24,2436,12,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:1961,2:186,-1:72,3:46,-2:41,4:15,-3:11,6:5}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={3:2011,2:1963,4:1915,5:1766,6:1523,1:252}",
+      "features": {"fullbw_ipc":"1.703830","l2c_mpki":"0.121000","limitbw_ipc":"0.571009","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "spec_xalan_592B",
+      "family": "SPEC17/623.xalancbmk",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 1722.0000,
+      "summary": "intra_4KB_page_misses=1722 (zero_pc_share=73.6%) avg_unique_lines_per_missed_4KB_page=6.8/64 bw_miss_quartiles=[1885,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:375,-1:282,-2:146,2:86,13:58,10:49,4:41,3:40}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={-2:484,-3:442,-1:438,-4:353,1:316,2:301}",
+      "features": {"fullbw_ipc":"1.335309","l2c_mpki":"0.287500","limitbw_ipc":"1.314374","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "spec_nab_7928B",
+      "family": "SPEC17/644.nab",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 632.0000,
+      "summary": "intra_4KB_page_misses=632 (zero_pc_share=77.4%) avg_unique_lines_per_missed_4KB_page=37.3/64 bw_miss_quartiles=[673,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:461,2:27,-1:13,4:8,5:8,3:5,6:5,13:4}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={2:414,3:409,4:402,5:392,6:376,7:55}",
+      "features": {"fullbw_ipc":"2.173670","l2c_mpki":"0.084500","limitbw_ipc":"2.155364","pattern":"intra_4kb_page","pc":"page_oracle"}
+    },
+    {
+      "example_id": "spec_wrf_8100B",
+      "family": "SPEC17/621.wrf",
+      "category": "intra_page_spatial_miss",
+      "impact_score": 225.0000,
+      "summary": "intra_4KB_page_misses=225 (zero_pc_share=71.6%) avg_unique_lines_per_missed_4KB_page=37.8/64 bw_miss_quartiles=[268,0,0,0]",
+      "current_behavior": "top_same_page_miss_deltas={1:183,2:10,3:8,-63:6,4:4,-4:2,-1:2,-9:1}",
+      "oracle_signal": "same_page_lookahead_2_6_deltas={3:153,2:153,4:147,5:132,6:108,7:40}",
+      "features": {"fullbw_ipc":"1.208606","l2c_mpki":"0.129500","limitbw_ipc":"1.202017","pattern":"intra_4kb_page","pc":"page_oracle"}
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "num_minibatches": 6,
+  "minibatches": [
+    {"id": "mb_00", "file": "mb_00.json", "category": "intra_page_spatial_miss", "events": 7, "distinct_families": 7, "total_impact": 201440.0000},
+    {"id": "mb_01", "file": "mb_01.json", "category": "late_prefetch_bucket", "events": 10, "distinct_families": 3, "total_impact": 93425.0000},
+    {"id": "mb_02", "file": "mb_02.json", "category": "late_prefetch_bucket", "events": 10, "distinct_families": 4, "total_impact": 58961.0000},
+    {"id": "mb_03", "file": "mb_03.json", "category": "zero_pc_l2_miss", "events": 7, "distinct_families": 7, "total_impact": 133590.0000},
+    {"id": "mb_04", "file": "mb_04.json", "category": "uncovered_pc_miss", "events": 10, "distinct_families": 3, "total_impact": 70673.0000},
+    {"id": "mb_05", "file": "mb_05.json", "category": "useless_pollution_bucket", "events": 1, "distinct_families": 1, "total_impact": 639.0000}
+  ]
+}
