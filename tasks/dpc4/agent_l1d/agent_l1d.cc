@@ -26,6 +26,7 @@ void agent_l1d::prefetcher_initialize()
   l1d_init_record_pages_table();
   l1d_init_ip_table();
   xpage_stream_.reset();
+  vpc_stride_.reset();
 }
 
 uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim::address ip_addr, uint8_t cache_hit, bool useful_prefetch, access_type type,
@@ -54,6 +55,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
 
   std::size_t pq_size = intern_->get_pq_size().back();
   std::size_t pq_occupancy = intern_->get_pq_occupancy().back();
+
+  bool berti_high_conf_active = false;
+  uint64_t berti_pf_line = 0;
+  uint64_t berti_burst_mask = 0;
 
   // Update current pages table
   // Find the entry
@@ -213,6 +218,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -239,6 +247,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -264,6 +275,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -285,6 +299,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else {
@@ -296,6 +313,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
       } else { // not recorded
       }
     }
+
+    berti_high_conf_active = (match_confidence == 1 && b != 0);
 
     if (b != 0 && pq_occupancy < pq_size) {
       uint64_t pf_line_addr = 0;
@@ -311,6 +330,7 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
             if (prefetched) {
               ++pq_occupancy;
+              berti_pf_line = pf_line_addr;
               l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
             }
           }
@@ -334,6 +354,7 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                 bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, fill_l1, 0);
                 if (prefetched) {
                   ++pq_occupancy;
+                  berti_pf_line = pf_line_addr;
                   xpage_stream_.record_external_xpage_pf(pf_line_addr, stream_idx, fill_l1);
                   if (fill_l1 && next_idx < L1D_CURRENT_PAGES_TABLE_ENTRIES) {
                     l1d_add_prev_prefetches_table(next_idx, pf_offset, static_cast<uint64_t>(current_core_cycle));
@@ -350,6 +371,12 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
   if (!is_prefetch && stream_idx != agent_l1d_ns::L1dXPageStream::kInvalidStreamIdx) {
     xpage_stream_.emit_xpage_prefetches(addr, stream_idx, dram_bw, intern_, pq_occupancy, pq_size);
   }
+  const uint64_t curr_page_u_vector =
+      ((index < L1D_CURRENT_PAGES_TABLE_ENTRIES) ? l1d_current_pages_table[index].u_vector : 0ULL) | berti_burst_mask;
+  vpc_stride_.on_access(addr, ip, is_prefetch, dram_bw,
+                        berti_high_conf_active, berti_pf_line, curr_page_u_vector,
+                        intern_, pq_occupancy, pq_size,
+                        [this](uint64_t l) { return xpage_stream_.filter_contains(l); });
   return 0;
 }
 
