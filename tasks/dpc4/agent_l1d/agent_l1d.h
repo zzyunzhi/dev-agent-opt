@@ -14,6 +14,7 @@
 #include <memory>
 #include "modules.h"
 #include "l1d_residual_probe.hpp"
+#include "l1d_vpc_stride.hpp"
 
 typedef struct __l1d_current_page_entry {
   uint64_t page_addr;                                    // 52 bits
@@ -75,7 +76,7 @@ public:
       static_cast<size_t>(L1D_RECORD_PAGES_TABLE_ENTRIES) * (32 + 64 + 6 + 7 + 10) +
       static_cast<size_t>(L1D_IP_TABLE_ENTRIES) * 11;
   static constexpr size_t BERTI_BASE_BYTES = (BERTI_BASE_BITS + 7) / 8;
-  static constexpr size_t EXTRA_SPECIALISTS_BYTES = 0;
+  static constexpr size_t EXTRA_SPECIALISTS_BYTES = agent_l1d_ns::L1dVpcStride::STORAGE_BYTES;
   static constexpr size_t HW_STORAGE_BYTES = BERTI_BASE_BYTES + EXTRA_SPECIALISTS_BYTES;
   static_assert(HW_STORAGE_BYTES <= DPC4_L1D_BUDGET_BYTES,
                 "agent_l1d hardware state exceeds official DPC-4 32 KB L1D budget!");
@@ -89,6 +90,7 @@ private:
   uint64_t l1d_ip_table[L1D_IP_TABLE_ENTRIES];
   uint64_t warmup_hint_ = 500000;
   std::unique_ptr<agent_l1d_ns::L1dResidualProbe> probe_;
+  agent_l1d_ns::L1dVpcStride vpc_stride_;
 
   uint64_t l1d_get_latency(uint64_t cycle, uint64_t cycle_prev);
 

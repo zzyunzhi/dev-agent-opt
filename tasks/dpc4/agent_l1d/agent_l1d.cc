@@ -25,6 +25,7 @@ void agent_l1d::prefetcher_initialize()
   l1d_init_prev_prefetches_table();
   l1d_init_record_pages_table();
   l1d_init_ip_table();
+  vpc_stride_.reset();
 }
 
 uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim::address ip_addr, uint8_t cache_hit, bool useful_prefetch, access_type type,
@@ -44,8 +45,16 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
   uint64_t page_addr = line_addr >> L1D_PAGE_BLOCKS_BITS;
   uint64_t offset = line_addr & L1D_PAGE_OFFSET_MASK;
 
-  std::size_t pq_size = intern_->get_pq_size()[0];
-  std::size_t pq_occupancy = intern_->get_pq_occupancy()[0];
+  const auto pq_sizes = intern_->get_pq_size();
+  const auto pq_occs = intern_->get_pq_occupancy();
+  std::size_t pq_size = pq_sizes[0];
+  std::size_t pq_occupancy = pq_occs[0];
+  std::size_t internal_pq_size = pq_sizes.back();
+  std::size_t internal_pq_occupancy = pq_occs.back();
+
+  bool berti_high_conf_active = false;
+  uint64_t berti_pf_line = 0;
+  uint64_t berti_burst_mask = 0;
 
   // Update current pages table
   // Find the entry
@@ -203,6 +212,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                   if (prefetched) {
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    internal_pq_occupancy++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -227,6 +240,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                   if (prefetched) {
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    internal_pq_occupancy++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -250,6 +267,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                   if (prefetched) {
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    internal_pq_occupancy++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else { // record last burst
@@ -269,6 +290,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
                   if (prefetched) {
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
                     bursts++;
+                    internal_pq_occupancy++;
+                    if (pf_page_addr == page_addr) {
+                      berti_burst_mask |= (1ULL << pf_offset);
+                    }
                   }
                 }
               } else {
@@ -281,6 +306,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
       }
     }
 
+    berti_high_conf_active = (match_confidence == 1 && b != 0);
+
     if (b != 0) {
       uint64_t pf_line_addr = line_addr + b;
       uint64_t pf_addr = pf_line_addr << LOG2_BLOCK_SIZE;
@@ -292,11 +319,19 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
           bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
           if (prefetched) {
             l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+            berti_pf_line = pf_line_addr;
+            internal_pq_occupancy++;
           }
         }
       }
     }
   }
+
+  const uint64_t curr_page_u_vector =
+      ((index < L1D_CURRENT_PAGES_TABLE_ENTRIES) ? l1d_current_pages_table[index].u_vector : 0ULL) | berti_burst_mask;
+  vpc_stride_.on_access(addr, ip, type == access_type::PREFETCH, get_dram_bw(),
+                        berti_high_conf_active, berti_pf_line, curr_page_u_vector,
+                        intern_, internal_pq_occupancy, internal_pq_size);
   return 0;
 }
 
