@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -12,14 +13,18 @@ enum class Split {
     TrainMine,
     TrainGate,
     HeldOutTest,
+    TrainGateV2,
+    HeldOutTestV2,
 };
 
 inline std::string to_string(Split s) {
     switch (s) {
-        case Split::TrainFit:    return "train_fit";
-        case Split::TrainMine:   return "train_mine";
-        case Split::TrainGate:   return "train_gate";
-        case Split::HeldOutTest: return "held_out_test";
+        case Split::TrainFit:      return "train_fit";
+        case Split::TrainMine:     return "train_mine";
+        case Split::TrainGate:     return "train_gate";
+        case Split::HeldOutTest:   return "held_out_test";
+        case Split::TrainGateV2:   return "train_gate_v2";
+        case Split::HeldOutTestV2: return "held_out_test_v2";
     }
     return "unknown";
 }
@@ -29,7 +34,9 @@ inline Split parse_split(const std::string& s) {
     if (s == "train_mine") return Split::TrainMine;
     if (s == "train_gate") return Split::TrainGate;
     if (s == "held_out_test") return Split::HeldOutTest;
-    return Split::TrainMine;
+    if (s == "train_gate_v2") return Split::TrainGateV2;
+    if (s == "held_out_test_v2") return Split::HeldOutTestV2;
+    throw std::invalid_argument("Unknown split name: " + s);
 }
 
 enum class AggregationMode {
