@@ -42,6 +42,7 @@ void agent_l2c::prefetcher_initialize() {
     credit_.reset();
     pc_filter_.reset();
     bw_mon_.reset();
+    poll_guard_.reset();
     lookahead_ctrl_.reset();
     s0_next_line_.reset();
     s1_ip_stride_.reset();
@@ -86,9 +87,11 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     ev.mshr_occ = mshr_occ;
     ev.is_prefetch_trigger = (type == access_type::PREFETCH);
 
-    // 1. Update closed-loop credit, timeliness, and per-PC throttle tracker on demand access
+    // 1. Update closed-loop credit, timeliness, per-PC throttle, and universal pollution guard
     credit_.on_demand(cl_addr, now_cycle, cache_hit != 0, useful_prefetch,
-                      bw_mon_.avg_fill_lat(), pc_filter_);
+                      bw_mon_.avg_fill_lat(), pc_filter_, poll_guard_);
+    const auto ctx_info = poll_guard_.observe_demand(ev.ip, ev.page);
+    const auto guard_level = poll_guard_.query(ctx_info);
 
     // Out-of-band residual probe (only active on train_mine; NEVER read by prefetcher!)
     const long long retired = get_retired_insts(0);
@@ -115,14 +118,14 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             credit_.sample_count(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, s3_spht_bkt, bw_hi);
         double s3_spht_prec =
             credit_.precision(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, s3_spht_bkt, bw_hi);
-        if (s3_spht_samples < 12u) {
+        if (s3_spht_samples < 6u) {
             const uint8_t lo_bkt = static_cast<uint8_t>(s3_spht_bkt & ~1u);
             if (bw_hi &&
-                credit_.sample_count(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, lo_bkt, false) >= 12u) {
+                credit_.sample_count(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, lo_bkt, false) >= 6u) {
                 s3_spht_prec =
                     credit_.precision(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, lo_bkt, false);
             } else {
-                s3_spht_prec = 0.45;
+                s3_spht_prec = 0.40;
             }
         }
         std::array<agent_l2c_ns::PageBopSpatialSpecialist::Candidate, 8> s3_cands{};
@@ -146,33 +149,32 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         const uint8_t zbit = (ev.ip == 0u) ? 4u : 0u;
         auto query_s5_prec = [&](uint8_t hi_bkt, uint8_t lo_bkt, double cold_default) -> double {
             constexpr uint8_t S5_ID = agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID;
-            if (credit_.sample_count(S5_ID, hi_bkt, bw_hi) >= 12u) {
+            if (credit_.sample_count(S5_ID, hi_bkt, bw_hi) >= 8u) {
                 return credit_.precision(S5_ID, hi_bkt, bw_hi);
             }
-            if (credit_.sample_count(S5_ID, lo_bkt, bw_hi) >= 12u) {
+            if (credit_.sample_count(S5_ID, lo_bkt, bw_hi) >= 8u) {
                 return credit_.precision(S5_ID, lo_bkt, bw_hi);
             }
             if (bw_hi) {
-                if (credit_.sample_count(S5_ID, hi_bkt, false) >= 12u) {
+                if (credit_.sample_count(S5_ID, hi_bkt, false) >= 8u) {
                     return credit_.precision(S5_ID, hi_bkt, false);
                 }
-                if (credit_.sample_count(S5_ID, lo_bkt, false) >= 12u) {
+                if (credit_.sample_count(S5_ID, lo_bkt, false) >= 8u) {
                     return credit_.precision(S5_ID, lo_bkt, false);
                 }
             }
             return cold_default;
         };
         const double vel_prec = query_s5_prec(static_cast<uint8_t>(zbit | 1u),
-                                              static_cast<uint8_t>(zbit | 0u), 0.55);
+                                              static_cast<uint8_t>(zbit | 0u), 0.40);
         const double sfpt_prec = query_s5_prec(static_cast<uint8_t>(zbit | 3u),
-                                               static_cast<uint8_t>(zbit | 2u), 0.50);
+                                               static_cast<uint8_t>(zbit | 2u), 0.40);
         s5_hiconf_emitted = s5_page_footprint_velocity_.operate(
             ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(), vel_prec, sfpt_prec, spatial_proposals);
     }
 
     const bool pc_throttled = pc_filter_.is_throttled(ev.ip);
     const bool pc_noisy = pc_filter_.is_noisy(ev.ip);
-    const uint16_t pc_sig = agent_l2c_ns::PcThrottleFilter::encode_pc_sig(ev.ip);
 
     auto issue_step = [&](uint64_t pf_cl, uint8_t spec_id, uint8_t bucket_id, bool fill_l2) -> bool {
         // Strict hardware invariant: NEVER cross a 4 KB physical page boundary at L2C!
@@ -183,10 +185,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
         const champsim::address pf_addr{pf_cl << LOG2_BLOCK_SIZE};
         if (intern_->prefetch_line(pf_addr, fill_l2, 0)) {
-            const uint16_t tracked_pc_sig = (spec_id <= 1u) ? pc_sig : 0u;
-            if (spec_id <= 1u) pc_filter_.on_issue(ev.ip);
+            if (!ctx_info.is_zero_pc && spec_id <= 1u) {
+                pc_filter_.on_issue(ev.ip);
+            }
             credit_.record_issue(pf_cl, spec_id, bucket_id, bw_hi, fill_l2,
-                                 tracked_pc_sig, now_cycle, pc_filter_);
+                                 ctx_info.ctx_sig, ctx_info.is_zero_pc, ctx_info.way,
+                                 now_cycle, bw_mon_.avg_fill_lat(), pc_filter_, poll_guard_);
             if (s5_enabled) s5_page_footprint_velocity_.mark_prefetched(pf_cl);
             bw_mon_.on_prefetch_issue();
             if (probe_) {
@@ -198,15 +202,15 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     };
 
     uint8_t total_issued = 0;
+    using GuardLevel = agent_l2c_ns::ContextPollutionGuard::GuardLevel;
 
     // 3. Specialist 1: IP-Stride with closed-loop adaptive lookahead (+4..+8)
-    bool ip_stride_matched = false;
+    uint8_t s1_issued = 0;
     if (knobs_.enable_mask & (1u << 1)) {
         const uint8_t ip_min_conf = pc_throttled ? 4u : 2u;
         int16_t stride = 0;
         uint8_t conf = 0;
         if (s1_ip_stride_.lookup(ev.ip, ip_min_conf, stride, conf)) {
-            ip_stride_matched = true;
             const bool hi_conf = (conf >= 5u);
             const uint8_t bucket = hi_conf ? 2u : 1u;
             const double prec = credit_.precision(1, bucket, bw_hi);
@@ -222,15 +226,28 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
 
             if (dec.max_lookahead == 0u) {
                 const uint8_t mask = (bw_pressure >= 3u) ? 31u : (bw_hi ? 15u : 7u);
-                if (!pc_noisy && (bw_mon_.next_probe_ctr() & mask) == 0u) {
+                if (!pc_noisy && guard_level == GuardLevel::Allow &&
+                    (bw_mon_.next_probe_ctr() & mask) == 0u) {
                     const int64_t pf_cl_s = static_cast<int64_t>(cl_addr) + static_cast<int64_t>(stride);
                     if (pf_cl_s > 0 && (static_cast<uint64_t>(pf_cl_s) >> 6) == ev.page) {
-                        if (issue_step(static_cast<uint64_t>(pf_cl_s), 1, bucket, false)) ++total_issued;
+                        if (issue_step(static_cast<uint64_t>(pf_cl_s), 1, bucket, false)) {
+                            ++s1_issued;
+                            ++total_issued;
+                        }
                     }
                 }
             } else {
                 bool allow_s1 = true;
-                if (pc_noisy) {
+                if (guard_level == GuardLevel::HardSuppress && prec < 0.60) {
+                    if ((bw_mon_.next_probe_ctr() & 31u) == 0u) {
+                        dec.max_lookahead = 1u;
+                        dec.max_issue = 1u;
+                        dec.fill_l2 = false;
+                    } else {
+                        allow_s1 = false;
+                    }
+                }
+                if (allow_s1 && pc_noisy) {
                     if ((bw_hi && prec < 0.75) || (!bw_hi && (prec < 0.55 || mshr_occ >= 0.50))) {
                         allow_s1 = false;
                     } else {
@@ -262,6 +279,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                         if ((pf_cl >> 6) != ev.page) break;
                         if (issue_step(pf_cl, 1, bucket, fill_l2)) {
                             ++issued;
+                            ++s1_issued;
                             ++total_issued;
                         }
                     }
@@ -270,31 +288,40 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
-    // 4. Specialists 2 (PageDeltaSig) & 3 (PageBopSpatial): unified credit-ranked arbitration
+    // 4. Specialists 2 (PageDeltaSig), 3 (PageBopSpatial), 5 (PageFootprintVelocity):
+    //    unified credit-ranked arbitration with universal pollution guard & accuracy kill-switch
     if (spatial_proposals.count > 0) {
         struct Ranked {
             size_t idx;
             double score;
             double decision_prec;
+            double raw_prec;
+            uint16_t samples;
         };
         std::array<Ranked, agent_l2c_ns::MAX_PROPOSALS> order{};
         for (size_t i = 0; i < spatial_proposals.count; ++i) {
             const auto& p = spatial_proposals.items[i];
+            const uint16_t samples = credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi);
             const double prec = credit_.precision(p.specialist_id, p.bucket_id, bw_hi);
             double dec_prec = prec;
-            if (p.specialist_id == agent_l2c_ns::PageDeltaSigSpecialist::SPEC_ID &&
-                (p.bucket_id & 1u) != 0u &&
-                credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
-                dec_prec = std::max(prec, 0.52);
-            } else if (p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID &&
-                       credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
-                if (bw_hi && credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 12u) {
-                    dec_prec = credit_.precision(p.specialist_id, p.bucket_id, false);
-                } else {
-                    dec_prec = std::max(prec, ((p.bucket_id & 1u) != 0u) ? 0.55 : 0.45);
+            // Tightened cold-start prior (only when samples < 6; NEVER override when samples >= 6)
+            if (samples < 6u) {
+                if (p.specialist_id == agent_l2c_ns::PageDeltaSigSpecialist::SPEC_ID &&
+                    (p.bucket_id & 1u) != 0u) {
+                    if (bw_hi && credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 6u) {
+                        dec_prec = credit_.precision(p.specialist_id, p.bucket_id, false);
+                    } else {
+                        dec_prec = std::max(prec, 0.40);
+                    }
+                } else if (p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID) {
+                    if (bw_hi && credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 6u) {
+                        dec_prec = credit_.precision(p.specialist_id, p.bucket_id, false);
+                    } else {
+                        dec_prec = std::max(prec, 0.40);
+                    }
                 }
             }
-            order[i] = {i, dec_prec * static_cast<double>(p.priority), dec_prec};
+            order[i] = {i, dec_prec * static_cast<double>(p.priority), dec_prec, prec, samples};
         }
         std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(spatial_proposals.count),
                   [](const Ranked& a, const Ranked& b) { return a.score > b.score; });
@@ -311,41 +338,108 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         if (s5_hiconf_emitted > 0 && bw_pressure <= 1u) {
             max_spatial = std::max<uint8_t>(max_spatial, 6u);
         }
-        if (ip_stride_matched) {
-            if (s5_hiconf_emitted > 0) {
-                max_spatial = (bw_pressure >= 2u) ? std::min<uint8_t>(max_spatial, 1u)
-                                                  : std::min<uint8_t>(max_spatial, 4u);
+
+        // Accuracy-proportional arbitration: only restrict spatial companions if s1 actually issued
+        const double top_prec = order[0].decision_prec;
+        if (s1_issued > 0u) {
+            if (top_prec >= 0.78) {
+                max_spatial = (bw_pressure >= 3u) ? 1u : (bw_pressure == 2u ? 3u : 5u);
+            } else if (s5_hiconf_emitted > 0 || top_prec >= 0.60) {
+                max_spatial = (bw_pressure >= 3u) ? 1u : (bw_pressure == 2u ? 2u : 4u);
             } else {
-                // If IP-stride already issued, allow only high-value companion/SPHT lines under non-saturated BW
-                max_spatial = (bw_pressure >= 2u) ? 0u : std::min<uint8_t>(max_spatial, 2u);
+                max_spatial = (bw_pressure >= 2u) ? 0u : 1u;
             }
         }
+        if (top_prec < 0.32 && bw_pressure == 0u) {
+            max_spatial = std::min<uint8_t>(max_spatial, 1u);
+        }
 
-        uint8_t sp_issued = 0;
+        // ContextPollutionGuard access-level gating
+        bool hard_suppress_probe_allowed = false;
+        if (guard_level == GuardLevel::HardSuppress) {
+            bool any_hi_prec = false;
+            for (size_t i = 0; i < spatial_proposals.count; ++i) {
+                if (order[i].decision_prec >= 0.75) {
+                    any_hi_prec = true;
+                    break;
+                }
+            }
+            if (any_hi_prec && (bw_mon_.next_probe_ctr() & 31u) == 0u) {
+                hard_suppress_probe_allowed = true;
+                max_spatial = std::min<uint8_t>(max_spatial, 1u);
+            } else {
+                max_spatial = 0u;
+            }
+        } else if (guard_level == GuardLevel::DemoteLLC) {
+            max_spatial = std::min<uint8_t>(max_spatial, 1u);
+        }
+
+        std::array<uint8_t, CreditTracker::MAX_SPECS> spec_issued{};
+        uint8_t kill_checked_mask = 0u;
+        uint8_t sp_issued = 0u;
         for (size_t i = 0; i < spatial_proposals.count && sp_issued < max_spatial; ++i) {
             const auto& r = order[i];
             const auto& p = spatial_proposals.items[r.idx];
             if ((p.pf_cl_addr >> 6) != ev.page) continue;
             if (credit_.is_inflight(p.pf_cl_addr)) continue;
 
-            auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
-                r.decision_prec, p.specialist_id, p.bucket_id, bw_pressure, false,
-                ev.is_prefetch_trigger, p.fill_l2, mshr_occ, knobs_.mshr_fill_l2_cap, bw_mon_);
+            bool force_llc = false;
+            if (guard_level == GuardLevel::HardSuppress) {
+                if (!hard_suppress_probe_allowed || r.decision_prec < 0.75) continue;
+                force_llc = true;
+            } else if (guard_level == GuardLevel::DemoteLLC) {
+                if (sp_issued >= 1u) break;
+                force_llc = true;
+            }
 
-            // Cold-start LLC probe for specialist 3 under saturated BW
+            // Global-bucket low-precision kill-switch (active at ALL bw_pressure levels incl. FullBW)
+            bool kill_probe_llc = false;
+            if (r.samples >= 16u && r.raw_prec < 0.16) {
+                const uint8_t sbit = static_cast<uint8_t>(1u << (p.specialist_id & 7u));
+                if ((kill_checked_mask & sbit) != 0u) continue;
+                kill_checked_mask |= sbit;
+                if ((bw_mon_.next_probe_ctr() & 15u) != 0u) continue;
+                force_llc = true;
+                kill_probe_llc = true;
+            } else if (r.samples >= 16u &&
+                       ((bw_pressure == 0u && r.raw_prec < 0.28) ||
+                        (bw_pressure >= 1u && r.raw_prec < 0.35))) {
+                if (spec_issued[p.specialist_id & 7u] >= 1u) continue;
+                force_llc = true;
+            }
+
+            const bool effective_noisy = pc_noisy || (guard_level == GuardLevel::DemoteLLC);
+            auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
+                r.decision_prec, p.specialist_id, p.bucket_id, bw_pressure, effective_noisy,
+                ev.is_prefetch_trigger, p.fill_l2 && !force_llc, mshr_occ,
+                knobs_.mshr_fill_l2_cap, bw_mon_);
+
+            if (kill_probe_llc) {
+                action = (bw_pressure >= 3u)
+                    ? agent_l2c_ns::BwTimelinessController::IssueAction::Drop
+                    : agent_l2c_ns::BwTimelinessController::IssueAction::FillLLC;
+            }
+
+            // Cold-start LLC probe under saturated BW (1-in-16) to avoid cold-start deadlock
+            // on saturated LimitBW streams while keeping bad/noisy contexts strictly suppressed
             if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop &&
-                p.specialist_id == agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID &&
+                guard_level == GuardLevel::Allow &&
                 bw_pressure >= 3u &&
-                credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 10u) {
-                if ((bw_mon_.next_probe_ctr() & 3u) == 0u) {
+                r.samples < 8u &&
+                (p.specialist_id == agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID ||
+                 p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID ||
+                 (p.specialist_id == agent_l2c_ns::PageDeltaSigSpecialist::SPEC_ID &&
+                  (p.bucket_id & 1u) != 0u))) {
+                if ((bw_mon_.next_probe_ctr() & 15u) == 0u) {
                     action = agent_l2c_ns::BwTimelinessController::IssueAction::FillLLC;
                 }
             }
             if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop) continue;
 
             const bool fill_l2 =
-                (action == agent_l2c_ns::BwTimelinessController::IssueAction::FillL2);
+                !force_llc && (action == agent_l2c_ns::BwTimelinessController::IssueAction::FillL2);
             if (issue_step(p.pf_cl_addr, p.specialist_id, p.bucket_id, fill_l2)) {
+                ++spec_issued[p.specialist_id & 7u];
                 ++sp_issued;
                 ++total_issued;
             }
@@ -353,7 +447,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     }
 
     // 5. Specialist 0: Next-Line fallback with AdaptiveLookaheadController (+4..+8)
-    if ((knobs_.enable_mask & (1u << 0)) && !ip_stride_matched && total_issued == 0 && !pc_throttled) {
+    if ((knobs_.enable_mask & (1u << 0)) && s1_issued == 0u && total_issued == 0u && !pc_throttled) {
         const uint8_t nl_base_b = (cache_hit != 0) ? 0u : 1u;
         const uint8_t nl_deep_b = (cache_hit != 0) ? 2u : 3u;
         const uint16_t base_samples = credit_.sample_count(0, nl_base_b, bw_hi);
@@ -380,6 +474,16 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             }
         }
 
+        if (guard_level == GuardLevel::HardSuppress) {
+            if (eff_prec >= 0.75 && seq_conf >= 3u && (bw_mon_.next_probe_ctr() & 31u) == 0u) {
+                const uint64_t pf_cl = cl_addr + 1u;
+                if ((pf_cl >> 6) == ev.page) {
+                    issue_step(pf_cl, 0, nl_base_b, false);
+                }
+            }
+            return metadata_in;
+        }
+
         if (ev.is_prefetch_trigger && seq_conf < 3u) {
             if (bw_pressure >= 2u && eff_prec < 0.65) return metadata_in;
             if (eff_samples >= 16u && eff_prec < 0.55 && (bw_pressure >= 1u || mshr_occ >= 0.40)) {
@@ -401,7 +505,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
 
         if (dec.max_lookahead == 0u) {
             const bool allow_probe =
-                !pc_noisy &&
+                !pc_noisy && guard_level == GuardLevel::Allow &&
                 ((!bw_hi && seq_conf >= 2u && (bw_mon_.next_probe_ctr() & 7u) == 0u) ||
                  (bw_hi && bw_pressure < 3u && seq_conf >= 2u &&
                   (bw_mon_.next_probe_ctr() & 15u) == 0u) ||
@@ -415,7 +519,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             return metadata_in;
         }
 
-        if (pc_noisy) {
+        if (pc_noisy || guard_level == GuardLevel::DemoteLLC) {
             if (bw_hi && eff_prec < 0.75) return metadata_in;
             if (!bw_hi && (eff_prec < 0.55 || mshr_occ >= 0.50)) return metadata_in;
             dec.max_lookahead = 1u;
@@ -462,7 +566,7 @@ uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
     const uint32_t measured_lat = credit_.on_cache_fill(fill_cl, prefetch != 0, now_cycle);
     bw_mon_.on_fill(measured_lat);
     lookahead_ctrl_.observe_fill_latency(measured_lat);
-    credit_.on_evict_l2(evicted_cl, pc_filter_);
+    credit_.on_evict_l2(evicted_cl, pc_filter_, poll_guard_);
     if (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) {
         s5_page_footprint_velocity_.on_evict_l2(evicted_cl);
     }
