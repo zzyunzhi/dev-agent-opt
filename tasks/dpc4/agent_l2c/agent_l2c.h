@@ -12,6 +12,7 @@
 #include "residual_probe.hpp"
 #include "specialists/s0_next_line.hpp"
 #include "specialists/s1_ip_stride.hpp"
+#include "specialists/tuning_adaptive_lookahead.hpp"
 #include "specialists/tuning_bw_timeliness.hpp"
 #include "types.hpp"
 
@@ -78,7 +79,8 @@ public:
         bool is_inflight(uint64_t cl_addr) const {
             const uint32_t tag = hash_cl(cl_addr);
             for (const auto& slot : ring_) {
-                if ((slot.state == 1u || slot.state == 3u) && slot.cl_tag == tag) {
+                if ((slot.state == 1u || slot.state == 2u || slot.state == 3u) &&
+                    slot.cl_tag == tag) {
                     return true;
                 }
             }
@@ -236,14 +238,17 @@ public:
                   "tuning_bw_timeliness addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 = 20,560 bytes (~20.1 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 4,160 = 24,720 bytes (~24.1 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
         agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
-        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES;
+        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
+        agent_l2c_ns::AdaptiveLookaheadController::STORAGE_BYTES;
 
+    static_assert(HW_STORAGE_BYTES == 24720,
+                  "agent_l2c hardware state accounting mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
 
@@ -266,6 +271,7 @@ private:
     CreditTracker credit_{};
     agent_l2c_ns::PcThrottleFilter pc_filter_{};
     agent_l2c_ns::BwCongestionMonitor bw_mon_{};
+    agent_l2c_ns::AdaptiveLookaheadController lookahead_ctrl_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
 

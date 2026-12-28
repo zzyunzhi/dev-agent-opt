@@ -69,6 +69,21 @@ public:
         }
     }
 
+    bool lookup(uint64_t ip, uint8_t min_conf, int16_t& out_stride, uint8_t& out_conf) const {
+        const size_t set_idx = (ip >> 2) & (SETS - 1);
+        const uint32_t tag = static_cast<uint32_t>((ip >> 10) & 0xFFFFu);
+        const auto& set = table_[set_idx];
+        for (size_t w = 0; w < WAYS; ++w) {
+            const auto& e = set[w];
+            if (e.tag == tag && e.stride != 0 && e.conf >= min_conf) {
+                out_stride = e.stride;
+                out_conf = e.conf;
+                return true;
+            }
+        }
+        return false;
+    }
+
     void propose(const AccessEvent& ev, uint8_t spec_id, ProposalList& out,
                  uint8_t min_conf = 2, uint8_t lookahead_b1 = 1,
                  uint8_t lookahead_b2 = 1, uint8_t bw_pressure = 0) const {
