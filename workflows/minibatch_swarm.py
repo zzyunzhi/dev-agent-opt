@@ -24,6 +24,7 @@ MAX_PROPOSALS = int(args.get("max_proposals", 3))
 WARMUP = int(args.get("warmup", 500000))
 SIM = int(args.get("sim", 2000000))
 THREADS = int(args.get("threads", 5))
+CODER_THREADS = int(args.get("coder_threads", 3))
 BASELINE_MINE = float(args.get("baseline_mine", 1.0))
 BASELINE_GATE = float(args.get("baseline_gate", 1.0))
 CURRENT_MINE = float(args.get("current_mine", 1.0))
@@ -278,9 +279,9 @@ Strict rules:
 5. Build your candidate binaries with:
    `{BUILD_SH} {wt_dir}/tasks/dpc4/agent_l2c {tag} {out_bin_dir}`
 6. Evaluate your candidate ONLY on `train_mine` with:
-   `{CLI} eval --task dpc4 --manifest {MANIFEST} --split train_mine --candidate-id {tag} --artifact {fullbw_bin} --branch {branch} --threads {THREADS} --param limitbw_binary={limitbw_bin} --opt warmup={WARMUP} --opt sim={SIM}`
+   `{CLI} eval --task dpc4 --manifest {MANIFEST} --split train_mine --candidate-id {tag} --artifact {fullbw_bin} --branch {branch} --threads {CODER_THREADS} --param limitbw_binary={limitbw_bin} --opt warmup={WARMUP} --opt sim={SIM}`
    (Current `train_mine` score to beat: {CURRENT_MINE:.5f}; Pythia baseline: {BASELINE_MINE:.5f}.)
-7. If your first build has a bug or underperforms `train_mine`, you may iterate up to 2 times inside `{wt_dir}` (tuning parameters/logic based ONLY on `train_mine` metrics).
+7. If your first build has a bug or underperforms `train_mine`, you may iterate up to 1 time inside `{wt_dir}` (tuning parameters/logic based ONLY on `train_mine` metrics). Keep total evals to at most 2 runs so the workflow stays fast.
 8. Stage and commit your clean changes on branch `{branch}` inside `{wt_dir}` (`git -C {wt_dir} add tasks/dpc4/agent_l2c && git -C {wt_dir} commit -m "..."`).
 9. Return exact fields via `finish`, including the git commit hash (`git -C {wt_dir} rev-parse --short HEAD`), exact `HW_STORAGE_BYTES`, `train_mine_score`, and binary paths `{fullbw_bin}` and `{limitbw_bin}`."""
 
@@ -311,7 +312,7 @@ async def run_coders(scope):
     log("Coder tokens used:", tokens_used(scope)["total_tokens"])
     return res
 
-coder_results = await with_budget(run_coders, max_tokens=6_000_000, max_agents=len(branch_specs) + 1, max_seconds=1200)
+coder_results = await with_budget(run_coders, max_tokens=8_000_000, max_agents=len(branch_specs) + 1, max_seconds=2400)
 
 # ---------------- Phase 5: Blind Automated Train-Gate Evaluation ----------------
 phase(f"{ROUND_ID}: Blind Train-Gate Evaluation & Scoreboard Logging")
