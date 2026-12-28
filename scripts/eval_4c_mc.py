@@ -84,7 +84,9 @@ def run_champsim(binary: Path, traces: list[str], warmup: int, sim: int, jf: Pat
     if proc.returncode != 0 or not jf.exists():
         raise RuntimeError(f"4C run failed ({binary.name}):\n{proc.stderr[-500:]}")
     d = json.loads(jf.read_text())[0]
-    ipcs = [c["instructions"] / max(1, c["cycles"]) for c in d["roi"]["cores"]]
+    # ChampSim's std::forward_list::emplace_front emits roi.cores in exact reverse order [core3, core2, core1, core0]
+    cores = list(reversed(d["roi"]["cores"])) if len(d["roi"]["cores"]) > 1 else d["roi"]["cores"]
+    ipcs = [c["instructions"] / max(1, c["cycles"]) for c in cores]
     return ipcs, dt
 
 
@@ -116,42 +118,55 @@ def main():
         assert b.exists(), f"Missing 4C binary: {b} (run scripts/build_dpc4_4c.sh first)"
 
     print(f"=== 4C MC Evaluation ({args.candidate_tag} vs Pythia RL on {args.split}, {args.warmup//1000}K+{args.sim//1000}K) ===", flush=True)
-    print(f"Step 1: Running {len(unique_traces)} unique traces alone on 4C.alone.baseline...", flush=True)
-    alone_ipc = {}
+    cache_file = REPO / "results" / f"mc4c_base_cache_{args.split}_{args.warmup}_{args.sim}.json"
+    if cache_file.exists():
+        cached = json.loads(cache_file.read_text())
+        alone_ipc = cached["alone_ipc"]
+        base_mix_ipcs = cached["base_mix_ipcs"]
+        print(f"Loaded cached 4C.alone.baseline + 4C.baseline from {cache_file.name}", flush=True)
+    else:
+        print(f"Step 1: Running {len(unique_traces)} unique traces alone on 4C.alone.baseline...", flush=True)
+        alone_ipc = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
+            futs = {
+                ex.submit(run_champsim, alone_bin, [p], args.warmup, args.sim, Path(f"/tmp/mc_alone_{args.split}_{args.warmup}_{tid}.json")): tid
+                for tid, p in unique_traces.items()
+            }
+            for fut in concurrent.futures.as_completed(futs):
+                tid = futs[fut]
+                ipcs, dt = fut.result()
+                alone_ipc[tid] = ipcs[0]
+
+        print(f"Step 2a: Running {len(mixes)} 4-core mixes for 4C.baseline (will cache)...", flush=True)
+        base_mix_ipcs = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
+            futs = {
+                ex.submit(run_champsim, base_bin, [t["path"] for t in mt], args.warmup, args.sim, Path(f"/tmp/mc_base_{args.split}_{args.warmup}_{mname}.json")): mname
+                for mname, mt in mixes
+            }
+            for fut in concurrent.futures.as_completed(futs):
+                mname = futs[fut]
+                base_mix_ipcs[mname] = fut.result()[0]
+        cache_file.write_text(json.dumps({"alone_ipc": alone_ipc, "base_mix_ipcs": base_mix_ipcs}, indent=2))
+
+    print(f"Step 2b: Running {len(mixes)} 4-core mixes for 4C.{args.candidate_tag}...", flush=True)
+    cand_mix_ipcs = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
         futs = {
-            ex.submit(run_champsim, alone_bin, [p], args.warmup, args.sim, Path(f"/tmp/mc_alone_{args.split}_{tid}.json")): tid
-            for tid, p in unique_traces.items()
+            ex.submit(run_champsim, cand_bin, [t["path"] for t in mt], args.warmup, args.sim, Path(f"/tmp/mc_cand_{args.candidate_tag}_{args.split}_{args.warmup}_{mname}.json")): mname
+            for mname, mt in mixes
         }
         for fut in concurrent.futures.as_completed(futs):
-            tid = futs[fut]
-            ipcs, dt = fut.result()
-            alone_ipc[tid] = ipcs[0]
-
-    print(f"Step 2: Running {len(mixes)} 4-core mixes for 4C.baseline and 4C.{args.candidate_tag}...", flush=True)
-    mix_jobs = []
-    for mname, mt in mixes:
-        paths = [t["path"] for t in mt]
-        mix_jobs.append(("base", mname, mt, base_bin, paths))
-        mix_jobs.append(("cand", mname, mt, cand_bin, paths))
-
-    mix_res = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {
-            ex.submit(run_champsim, b, paths, args.warmup, args.sim, Path(f"/tmp/mc_{kind}_{args.split}_{mname}.json")): (kind, mname)
-            for kind, mname, _, b, paths in mix_jobs
-        }
-        for fut in concurrent.futures.as_completed(futs):
-            key = futs[fut]
-            mix_res[key] = fut.result()
+            mname = futs[fut]
+            cand_mix_ipcs[mname] = fut.result()[0]
 
     print(f"\n{'Mix':16s} | {'Base HS':>8s} | {'Cand HS':>8s} | {'HS Ratio':>9s} | {'WS Ratio':>9s} | Traces", flush=True)
     print("-" * 110, flush=True)
-    hs_ratios, ws_ratios = [], []
+    hs_ratios, ws_ratios, per_core_ratios = [], [], []
     details = []
     for mname, mt in mixes:
-        b_ipcs, _ = mix_res[("base", mname)]
-        c_ipcs, _ = mix_res[("cand", mname)]
+        b_ipcs = base_mix_ipcs[mname]
+        c_ipcs = cand_mix_ipcs[mname]
         a_ipcs = [alone_ipc[t["id"]] for t in mt]
 
         base_hs = 4.0 / sum(a / max(1e-9, b) for a, b in zip(a_ipcs, b_ipcs))
@@ -162,6 +177,8 @@ def main():
         ws_r = cand_ws / base_ws
         hs_ratios.append(hs_r)
         ws_ratios.append(ws_r)
+        for bi, ci in zip(b_ipcs, c_ipcs):
+            per_core_ratios.append(ci / max(1e-9, bi))
         t_str = ", ".join(t["id"][:16] for t in mt)
         print(f"{mname:16s} | {base_hs:8.4f} | {cand_hs:8.4f} | {hs_r:8.4f}x | {ws_r:8.4f}x | {t_str}", flush=True)
         details.append({
@@ -173,15 +190,19 @@ def main():
 
     mc_score = geomean(hs_ratios)
     ws_score = geomean(ws_ratios)
+    pc_score = geomean(per_core_ratios)
     print("-" * 110, flush=True)
     print(f"OFFICIAL DPC-4 4C MC SCORE (HarmonicSpeedup ratio): {mc_score:.4f}x ({(mc_score-1)*100:+.2f}% vs Pythia RL)", flush=True)
     print(f"WeightedSpeedup ratio                             : {ws_score:.4f}x ({(ws_score-1)*100:+.2f}% vs Pythia RL)", flush=True)
+    print(f"Per-Core Geomean IPC ratio                        : {pc_score:.4f}x ({(pc_score-1)*100:+.2f}% vs Pythia RL)", flush=True)
 
     summary = {
         "candidate": args.candidate_tag, "split": args.split,
         "warmup": args.warmup, "sim": args.sim,
         "mc_harmonic_speedup_ratio": mc_score,
         "mc_weighted_speedup_ratio": ws_score,
+        "mc_per_core_geomean_ratio": pc_score,
+        "core_order_fixed": True,
         "mixes": details,
     }
     out_p = Path(args.out) if args.out else (REPO / "results" / f"mc4c_{args.candidate_tag}_{args.split}_{args.warmup//1000}k_{args.sim//1000}k.json")
