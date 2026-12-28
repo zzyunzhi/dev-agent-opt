@@ -61,11 +61,11 @@ struct PolicyKnobs {
     uint8_t max_degree_low_bw = 4;
     uint8_t max_degree_mid_bw = 2;
     uint8_t max_degree_high_bw = 1;
-    uint8_t high_bw_thresh = 10;     // DRAM BW level (0..15) considered high
-    uint8_t mid_bw_thresh = 6;       // DRAM BW level (0..15) considered medium
+    uint8_t high_bw_thresh = 12;     // DRAM BW level (0..15) considered high
+    uint8_t mid_bw_thresh = 8;       // DRAM BW level (0..15) considered medium
     double min_prec_low_bw = 0.15;   // Minimum empirical precision to issue under low BW
     double min_prec_high_bw = 0.45;  // Minimum empirical precision to issue under high BW
-    double mshr_fill_l2_cap = 0.65;  // Above this MSHR occupancy, fill LLC only
+    double mshr_fill_l2_cap = 0.88;  // Above this MSHR occupancy, demote borderline fills to LLC
 };
 
 }  // namespace agent_l2c_ns

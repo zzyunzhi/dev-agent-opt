@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "tuning_true_bw_l2_policy.hpp"
+
 namespace agent_l2c_ns {
 
 // Per-PC useful/useless credit table (4,096 bytes) for throttling noisy pointer-chasing PCs
@@ -182,24 +184,17 @@ private:
     }
 
     void recompute_pressure() {
-        // Combine instantaneous DRAM BW (0..15) with previous 4096-cycle window average
+        // Anchor bw_pressure >= 2 strictly to true DRAM BW so low-BW high-MSHR MLP
+        // workloads never falsely trigger bandwidth congestion.
         const uint32_t cur_bw_q8 = static_cast<uint32_t>(last_dram_bw_) << 8;
         const uint32_t eff_bw_q8 = std::max(cur_bw_q8, static_cast<uint32_t>(prev_avg_bw_q8_));
-        const uint32_t lat = avg_fill_lat_;
-        const uint32_t occ = mshr_occ_q8_;  // 0..255 (128 = 0.50, 192 = 0.75)
+        const uint32_t occ = mshr_occ_q8_;  // 0..255 (218 = 0.85, 225 = 0.88)
 
-        // Distinguish true bandwidth congestion (high BW + queueing latency / MSHR saturation)
-        // from unloaded latency-bound FullBW streams (low BW, normal ~150-220c DRAM latency).
-        if (eff_bw_q8 >= (11u << 8) ||
-            (eff_bw_q8 >= (7u << 8) && lat >= 280u) ||
-            (eff_bw_q8 >= (7u << 8) && occ >= 192u)) {
+        if (eff_bw_q8 >= (12u << 8)) {
             bw_pressure_ = 3;  // saturated
-        } else if (eff_bw_q8 >= (8u << 8) ||
-                   (eff_bw_q8 >= (6u << 8) && lat >= 240u) ||
-                   (eff_bw_q8 >= (5u << 8) && occ >= 166u)) {
+        } else if (eff_bw_q8 >= (10u << 8) || (eff_bw_q8 >= (9u << 8) && occ >= 218u)) {
             bw_pressure_ = 2;  // high
-        } else if (eff_bw_q8 >= (4u << 8) ||
-                   (eff_bw_q8 >= (3u << 8) && (lat >= 200u || occ >= 102u))) {
+        } else if (eff_bw_q8 >= (6u << 8) || occ >= 225u) {
             bw_pressure_ = 1;  // moderate
         } else {
             bw_pressure_ = 0;  // low
@@ -230,11 +225,7 @@ static_assert(sizeof(BwCongestionMonitor) == BwCongestionMonitor::STORAGE_BYTES,
 struct BwTimelinessController {
     static constexpr const char* NAME = "tuning_bw_timeliness";
 
-    enum class IssueAction : uint8_t {
-        Drop = 0,
-        FillLLC = 1,
-        FillL2 = 2,
-    };
+    using IssueAction = TrueBwL2Policy::IssueAction;
 
     // Adaptive lookahead distance (1..4 when bw_pressure <= 1, strictly capped at <= 2 when bw_pressure >= 2)
     static uint8_t compute_lookahead_dist(double acc, double late, uint8_t bw_pressure) {
@@ -258,53 +249,17 @@ struct BwTimelinessController {
         return dist;
     }
 
-    // Pollution suppression + confidence-based L2 vs. LLC fill routing
-    static IssueAction decide_issue_action(double acc, uint8_t spec_id, uint8_t bucket_id,
-                                           uint8_t bw_pressure, bool pc_noisy,
-                                           bool is_prefetch_trigger,
+    // Delegates to TrueBwL2Policy::decide_action for true-DRAM-BW L2-first fill routing
+    // and saturated-BW hard waste suppression.
+    static IssueAction decide_issue_action(double acc, uint16_t samples, uint8_t spec_id,
+                                           uint8_t bucket_id, uint8_t dram_bw,
+                                           uint8_t bw_pressure, bool is_prefetch_trigger,
                                            bool pref_fill_l2, double mshr_occ,
                                            double mshr_fill_l2_cap,
-                                           BwCongestionMonitor& bw_mon) {
-        // Guard against speculative next_line double-prefetching on top of L1D prefetches under high BW
-        if (is_prefetch_trigger && spec_id == 0u && bw_pressure >= 2u && acc < 0.60) {
-            return IssueAction::Drop;
-        }
-
-        // 1. Low accuracy (< 0.25): suppress 7/8 with 1-in-8 probe (routed to FILL_LLC),
-        //    or 1-in-16 under high BW, or drop completely when saturated.
-        if (acc < 0.25) {
-            if (bw_pressure >= 3u) return IssueAction::Drop;
-            const uint8_t mask = (bw_pressure >= 2u) ? 15u : 7u;
-            if ((bw_mon.next_probe_ctr() & mask) != 0u) return IssueAction::Drop;
-            return IssueAction::FillLLC;
-        }
-
-        // 2. Borderline confidence (0.25 <= acc < 0.50): FILL_LLC under low/mod BW,
-        //    rate-limited under high BW to save DRAM bus, or drop when saturated.
-        if (acc < 0.50) {
-            if (bw_pressure >= 3u) return IssueAction::Drop;
-            if (bw_pressure == 2u) {
-                if (pc_noisy) return IssueAction::Drop;
-                if (acc < 0.40 && (bw_mon.next_probe_ctr() & 3u) != 0u) {
-                    return IssueAction::Drop;
-                }
-            }
-            return IssueAction::FillLLC;
-        }
-
-        // 3. High confidence (acc >= 0.50): FILL_L2 unless noisy PC, high MSHR, or
-        //    medium-confidence stride (s1_ip_stride bucket 1) under high BW pressure
-        if (bw_pressure >= 3u && pc_noisy && acc < 0.65) {
-            return IssueAction::Drop;
-        }
-        const bool is_med_stride_hi_bw = (spec_id == 1u && bucket_id <= 1u && bw_pressure >= 2u);
-        if (!pref_fill_l2 || pc_noisy || is_med_stride_hi_bw || mshr_occ >= mshr_fill_l2_cap) {
-            return IssueAction::FillLLC;
-        }
-        if (bw_pressure >= 3u && acc < 0.65) {
-            return IssueAction::FillLLC;
-        }
-        return IssueAction::FillL2;
+                                           TrueBwL2Policy& bw_policy, uint64_t ip = 0u) {
+        return bw_policy.decide_action(acc, samples, spec_id, bucket_id, dram_bw, bw_pressure,
+                                       is_prefetch_trigger, pref_fill_l2, mshr_occ,
+                                       mshr_fill_l2_cap, ip);
     }
 };
 
