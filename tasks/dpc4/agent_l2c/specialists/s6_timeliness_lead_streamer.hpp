@@ -94,7 +94,9 @@ public:
         uint32_t zero_pc_ema_density = 0;
         uint32_t late_events = 0;
         uint32_t timely_events = 0;
-        uint32_t pad[12]{};
+        uint32_t access_cnt = 0;
+        uint32_t s6_throttled_cnt = 0;
+        uint32_t pad[10]{};
     };
     static_assert(sizeof(TimelinessState) == 64, "TimelinessState must be exactly 64 bytes");
 
@@ -123,6 +125,17 @@ public:
     // Method 1: Called on every prefetcher_cache_operate
     void observe(const AccessEvent& ev, uint32_t avg_fill_lat) {
         (void)avg_fill_lat;
+        // Long-horizon O(1) half-life aging: decay 1 density slot every 256 accesses
+        // (full 128-slot sweep every 32,768 accesses) so phase changes over 25M-100M never lock stale.
+        ++state_.access_cnt;
+        if ((state_.access_cnt & 255u) == 0u) {
+            const size_t decay_idx = static_cast<size_t>((state_.access_cnt >> 8) & 127u);
+            auto& d = density_table_[decay_idx];
+            d.pf_useful = static_cast<uint8_t>(d.pf_useful >> 1);
+            d.pf_total = static_cast<uint8_t>(d.pf_total >> 1);
+            d.late_cnt = static_cast<uint8_t>(d.late_cnt >> 1);
+        }
+
         const uint64_t h = hash64(ev.page);
         const size_t set_idx = static_cast<size_t>(h & (PAGE_SETS - 1u));
         const uint32_t ptag = static_cast<uint32_t>((h >> 6) & 0xFFFFFFFFu);
@@ -179,15 +192,24 @@ public:
 
         const bool bit_was_zero = ((e.touched_mask >> off) & 1ULL) == 0ULL;
         e.touched_mask |= (uint64_t{1} << off);
-        if (ev.ip == 0u) e.flags |= 0x02u;
 
         // Track timely vs late demand hits on previously touched (prefetched) lines
+        // both globally and in per-stream density_table_ counters.
         if (!bit_was_zero) {
+            auto& d = density_table_[e.ctx_idx()];
             if (ev.useful_prefetch) {
                 ++state_.timely_events;
-            } else if (ev.cache_hit == 0u) {
+                if (d.pf_useful < d.pf_total) ++d.pf_useful;
+            } else if (ev.cache_hit == 0u && off != e.last_offset) {
                 ++state_.late_events;
+                if (d.pf_useful < d.pf_total) ++d.pf_useful;
+                if (d.late_cnt < d.pf_useful) ++d.late_cnt;
             }
+        }
+
+        if (ev.ip == 0u) {
+            e.flags |= 0x02u;
+            e.set_ctx_idx(zero_pc_density_idx(e.dom_delta));
         }
 
         // Distinguish genuine stream progression (including timely L2 prefetch hits & L1D prefetch triggers)
@@ -233,6 +255,9 @@ public:
             if (e.delta_conf > 0u) --e.delta_conf;
             if (e.delta_conf == 0u && abs_d >= 1 && abs_d <= 8) {
                 e.dom_delta = static_cast<int8_t>(d);
+                if (e.zero_pc_seen()) {
+                    e.set_ctx_idx(zero_pc_density_idx(e.dom_delta));
+                }
                 // Check historical density for immediate 2nd-access page-entry ramp-up
                 int8_t hist_delta = 0;
                 const uint8_t hist_dens = query_hist_density(ev.ip, e.dom_delta, &hist_delta);
@@ -261,13 +286,53 @@ public:
         PageLeadEntry* e = find_page_mut(page);
         if (e == nullptr) return;
         const uint8_t off = static_cast<uint8_t>(offset & 63u);
-        e->touched_mask |= (uint64_t{1} << off);
+        const uint64_t bit = (uint64_t{1} << off);
+        if ((e->touched_mask & bit) != 0ULL) return;  // Prevent double-counting
+        e->touched_mask |= bit;
         const uint8_t cur_f = e->frontier();
         if (e->dom_delta < 0) {
             if (off < cur_f) e->set_frontier(off);
         } else {
             if (off > cur_f) e->set_frontier(off);
         }
+        auto& d = density_table_[e->ctx_idx()];
+        if (d.pf_total >= 120u) {
+            d.pf_useful = static_cast<uint8_t>(d.pf_useful >> 1);
+            d.pf_total = static_cast<uint8_t>(d.pf_total >> 1);
+            d.late_cnt = static_cast<uint8_t>(d.late_cnt >> 1);
+        }
+        ++d.pf_total;
+    }
+
+    // Per-stream closed-loop accuracy & late-rate lookup from density_table_
+    void query_stream_perf(uint64_t ip, int8_t dom_delta,
+                           double& out_acc, double& out_late, uint8_t& out_tot) const {
+        if (ip == 0u) {
+            const auto& d = density_table_[zero_pc_density_idx(dom_delta)];
+            out_tot = d.pf_total;
+            out_acc = (d.pf_total > 0u)
+                          ? (static_cast<double>(d.pf_useful) / static_cast<double>(d.pf_total))
+                          : 0.5;
+            out_late = (d.pf_useful >= 4u)
+                           ? (static_cast<double>(d.late_cnt) / static_cast<double>(d.pf_useful))
+                           : 0.0;
+            return;
+        }
+        uint8_t idx = 0;
+        uint16_t tag = 0;
+        pc_density_slot(ip, idx, tag);
+        const auto& d = density_table_[idx];
+        if (d.ctx_tag == tag && d.pf_total > 0u) {
+            out_tot = d.pf_total;
+            out_acc = static_cast<double>(d.pf_useful) / static_cast<double>(d.pf_total);
+            out_late = (d.pf_useful >= 4u)
+                           ? (static_cast<double>(d.late_cnt) / static_cast<double>(d.pf_useful))
+                           : 0.0;
+            return;
+        }
+        out_tot = 0u;
+        out_acc = 0.5;
+        out_late = 0.0;
     }
 
     void on_evict_l2(uint64_t evicted_cl) {
@@ -303,13 +368,26 @@ public:
         const uint32_t fill = std::clamp<uint32_t>(avg_fill_lat, 32u, 400u);
         const uint32_t raw_lead = (fill + dt - 1u) / dt;
 
-        // Dynamic Accuracy & BW-Aware Lead Cap
+        const int8_t eff_delta = (stride != 0 && stride >= -8 && stride <= 8)
+                                     ? static_cast<int8_t>(stride)
+                                     : ((e != nullptr && e->dom_delta != 0) ? e->dom_delta : int8_t{1});
+        double st_acc = 0.5;
+        double st_late = 0.0;
+        uint8_t st_tot = 0u;
+        query_stream_perf(ev.ip, eff_delta, st_acc, st_late, st_tot);
+        const double eff_late = (st_tot >= 16u && st_acc >= 0.60) ? std::max(late_rate, st_late) : late_rate;
+
+        // Dynamic Accuracy & BW-Aware Lead Cap (unlocks 20-24 lead on verified late streams at bp<=1, dram_bw<9)
         uint8_t max_lead = base_max_la;
         if (samples >= 16u) {
-            if (bw_pressure == 0u && prec >= 0.72) {
+            if (bw_pressure == 0u && prec >= 0.80 && eff_late >= 0.50) {
+                max_lead = 24u;
+            } else if (bw_pressure == 0u && prec >= 0.72) {
                 max_lead = 16u;
+            } else if (bw_pressure == 1u && prec >= 0.82 && eff_late >= 0.50 && ev.dram_bw < 9u) {
+                max_lead = 20u;
             } else if (bw_pressure == 1u && prec >= 0.75) {
-                max_lead = 12u;
+                max_lead = 14u;
             } else if (bw_pressure == 2u && prec >= 0.78) {
                 max_lead = 8u;
             } else if (bw_pressure >= 3u && prec >= 0.82) {
@@ -321,39 +399,44 @@ public:
         const uint8_t end_k = static_cast<uint8_t>(
             std::clamp<uint32_t>(std::max<uint32_t>(base_max_la, raw_lead), base_max_la, hi_cap));
 
-        // Anti-Late Frontier Jump (skips doomed k=1..3 lines when late_rate > 45%)
+        // Controlled Anti-Late Frontier Jump: never skip >3 lines or create page-entry dead zones
+        // (touched_mask already jumps straight to the frontier in O(1) during steady state)
         uint8_t start_k = 1u;
-        if (samples >= 16u && late_rate > 0.45 && prec >= 0.68 && bw_pressure <= 2u &&
-            dt * 3u < fill && end_k >= 4u) {
-            start_k = static_cast<uint8_t>(std::clamp<uint32_t>(raw_lead >> 2, 1u, 4u));
-            if (start_k > end_k) start_k = 1u;
+        if (samples >= 16u && eff_late > 0.50 && prec >= 0.72 && bw_pressure <= 1u &&
+            dt * 3u < fill && end_k >= 6u && dense_count >= 4u) {
+            const uint32_t skip = (eff_late >= 0.70) ? std::min<uint32_t>(3u, raw_lead >> 2)
+                                                     : std::min<uint32_t>(2u, raw_lead >> 3);
+            const uint32_t max_skip = std::min<uint32_t>(3u, static_cast<uint32_t>(end_k - 1u));
+            start_k = static_cast<uint8_t>(std::clamp<uint32_t>(skip, 1u, max_skip));
         }
 
-        // Early Dense Page-Entry Ramp-Up
-        const int8_t eff_delta = (stride != 0 && stride >= -8 && stride <= 8)
-                                     ? static_cast<int8_t>(stride)
-                                     : ((e != nullptr && e->dom_delta != 0) ? e->dom_delta : int8_t{1});
+        // Early Dense Page-Entry Ramp-Up (rapidly builds lead from k=1..20 without skipping near lines)
         const uint8_t hist_ema_density = query_hist_density(ev.ip, eff_delta, nullptr);
 
         uint8_t max_issue = base_max_issue;
         if (dense_count <= 4u && hist_ema_density >= 20u && samples >= 16u &&
-            prec >= 0.72 && bw_pressure <= 1u) {
-            max_issue = std::max<uint8_t>(base_max_issue, 4u);
-        } else if (samples >= 16u && late_rate > 0.50 && prec >= 0.78 && bw_pressure <= 1u) {
-            max_issue = std::min<uint8_t>(static_cast<uint8_t>(base_max_issue + 1u), 4u);
+            prec >= 0.72 && bw_pressure <= 1u && ev.dram_bw < 9u) {
+            const uint8_t ramp_deg =
+                (bw_pressure == 0u || (prec >= 0.82 && eff_late >= 0.50)) ? 5u : 4u;
+            max_issue = std::max<uint8_t>(base_max_issue, ramp_deg);
+        } else if (samples >= 16u && eff_late > 0.50 && prec >= 0.78 &&
+                   bw_pressure <= 1u && ev.dram_bw < 9u) {
+            max_issue = std::min<uint8_t>(static_cast<uint8_t>(base_max_issue + 1u), 5u);
         }
 
         return LeadWindow{start_k, end_k, max_issue};
     }
 
-    // Method 4: Zero-PC / Bi-Directional Page-Velocity Streamer + Spatial/BOP Late-Offset Lead Booster.
+    // Method 4: Zero-PC / Bi-Directional Page-Velocity Streamer + Multi-Specialist Late-Offset Lead Booster.
     // Returns number of high-confidence proposals emitted under SPEC_ID = 6.
     template <typename CreditT>
     size_t operate_zeropc_and_spatial_boost(const AccessEvent& ev, uint8_t bw_pressure, bool bw_hi,
-                                            uint32_t avg_fill_lat, double s6_prec, double s6_late,
-                                            uint16_t s6_samples, uint8_t s1_issued,
+                                            uint32_t avg_fill_lat,
+                                            double s6_hi_prec, double s6_hi_late, uint16_t s6_hi_samples,
+                                            double s6_lo_prec, double s6_lo_late, uint16_t s6_lo_samples,
+                                            uint8_t s1_issued,
                                             const CreditT& credit,
-                                            ProposalList& spatial_proposals) const {
+                                            ProposalList& spatial_proposals) {
         const PageLeadEntry* e = find_page(ev.page);
         if (e == nullptr) return 0u;
 
@@ -369,7 +452,11 @@ public:
         // -------------------------------------------------------------------------
         // Part A: Zero-PC (ev.ip == 0) & Bi-Directional Page-Velocity Streamer
         // -------------------------------------------------------------------------
-        const bool streamer_prec_ok = (s6_samples < 16u) || (s6_prec >= 0.35);
+        const bool hi_conf = (e->delta_conf >= 5u);
+        const double s6_prec = hi_conf ? s6_hi_prec : s6_lo_prec;
+        const double s6_late = hi_conf ? s6_hi_late : s6_lo_late;
+        const uint16_t s6_samples = hi_conf ? s6_hi_samples : s6_lo_samples;
+
         const int32_t dom_d = static_cast<int32_t>(e->dom_delta);
         const int32_t abs_d = (dom_d < 0) ? -dom_d : dom_d;
         const uint8_t hist_ema_density = query_hist_density(ev.ip, e->dom_delta, nullptr);
@@ -377,124 +464,189 @@ public:
         const bool conf_ok = (e->delta_conf >= 3u) ||
                              (e->delta_conf >= 2u && hist_ema_density >= 24u && bw_pressure <= 1u);
 
-        if (trigger && streamer_prec_ok && e->ema_dt > 0u && e->ema_dt <= 200u &&
+        if (trigger && e->ema_dt > 0u && e->ema_dt <= 200u &&
             dom_d != 0 && abs_d <= 4 && conf_ok) {
-            const bool verified = (s6_samples >= 16u);
-            uint8_t max_lead = 4u;
-            uint8_t budget = 2u;
+            double st_acc = 0.5;
+            double st_late = 0.0;
+            uint8_t st_tot = 0u;
+            query_stream_perf(ev.ip, e->dom_delta, st_acc, st_late, st_tot);
+            const double eff_late = (st_tot >= 16u && st_acc >= 0.60) ? std::max(s6_late, st_late) : s6_late;
 
-            if (bw_pressure == 0u) {
-                if (verified && s6_prec >= 0.72) {
-                    max_lead = 16u;
-                    budget = 4u;
-                } else if (!verified || s6_prec >= 0.55) {
-                    max_lead = (e->delta_conf >= 5u) ? 8u : 6u;
-                    budget = (e->delta_conf >= 5u) ? 3u : 2u;
+            const bool bucket_verified_hi = (s6_samples >= 16u && s6_prec >= 0.72);
+            const double suppress_lo_th = bucket_verified_hi ? 0.18 : 0.28;
+            const double suppress_hi_th = bucket_verified_hi ? 0.35 : 0.50;
+            const double marginal_th = bucket_verified_hi ? 0.32 : 0.45;
+
+            const bool stream_suppress =
+                (st_tot >= 16u) &&
+                ((bw_pressure >= 2u && st_acc < suppress_hi_th) ||
+                 (bw_pressure <= 1u && st_acc < suppress_lo_th));
+            const bool bucket_suppress = (s6_samples >= 16u) && (s6_prec < 0.35);
+
+            bool is_probe = false;
+            bool allow_part_a = true;
+            if (stream_suppress || bucket_suppress) {
+                ++state_.s6_throttled_cnt;
+                if (bw_pressure == 0u && ((state_.s6_throttled_cnt & 31u) == 0u)) {
+                    is_probe = true;
                 } else {
-                    max_lead = 4u;
-                    budget = 1u;
-                }
-            } else if (bw_pressure == 1u) {
-                if (verified && s6_prec >= 0.75) {
-                    max_lead = 12u;
-                    budget = 3u;
-                } else if (!verified || s6_prec >= 0.55) {
-                    max_lead = 6u;
-                    budget = 2u;
-                } else {
-                    max_lead = 3u;
-                    budget = 1u;
-                }
-            } else if (bw_pressure == 2u) {
-                if (verified && s6_prec >= 0.78) {
-                    max_lead = 8u;
-                    budget = 2u;
-                } else if (verified && s6_prec >= 0.60) {
-                    max_lead = 4u;
-                    budget = 2u;
-                } else if (!verified) {
-                    max_lead = 3u;
-                    budget = 1u;
-                } else {
-                    max_lead = 0u;
-                    budget = 0u;
-                }
-            } else {  // bw_pressure >= 3u (saturated LimitBW)
-                if (verified && s6_prec >= 0.82) {
-                    max_lead = 5u;
-                    budget = 1u;
-                } else if (verified && s6_prec >= 0.75) {
-                    max_lead = 4u;
-                    budget = 1u;
-                } else {
-                    max_lead = 0u;
-                    budget = 0u;
+                    allow_part_a = false;
                 }
             }
 
-            if (max_lead > 0u && budget > 0u) {
-                const uint8_t min_lead = std::min<uint8_t>(2u, max_lead);
-                const uint8_t end_k =
-                    static_cast<uint8_t>(std::clamp<uint32_t>(raw_lead, min_lead, max_lead));
+            if (allow_part_a) {
+                const bool verified = (s6_samples >= 16u);
+                uint8_t max_lead = 4u;
+                uint8_t budget = 2u;
+                bool force_no_l2 = false;
 
-                uint8_t start_k = 1u;
-                if (verified && s6_late > 0.45 && s6_prec >= 0.68 && bw_pressure <= 2u &&
-                    dt * 3u < fill && end_k >= 4u) {
-                    start_k = static_cast<uint8_t>(std::clamp<uint32_t>(raw_lead >> 2, 1u, 4u));
-                    if (start_k > end_k) start_k = 1u;
-                }
-
-                // Immediate page-entry ramp-up on historically dense pages
-                if (e->get_dense_count() <= 4u && hist_ema_density >= 24u && bw_pressure <= 1u &&
-                    (!verified || s6_prec >= 0.72)) {
-                    budget = std::max<uint8_t>(budget, (bw_pressure == 0u) ? 4u : 3u);
-                }
-
-                const bool hi_conf = (e->delta_conf >= 5u);
-                const bool fill_l2 = (e->delta_conf >= 4u && bw_pressure <= 2u);
-                const uint8_t priority = hi_conf ? 170u : 145u;
-                const uint8_t zbit = (ev.ip == 0u) ? 4u : 0u;
-                const uint8_t cbit = hi_conf ? 1u : 0u;
-
-                uint8_t emitted = 0u;
-                for (uint8_t k = start_k; k <= end_k && emitted < budget; ++k) {
-                    const int32_t target_off =
-                        static_cast<int32_t>(ev.page_offset) + static_cast<int32_t>(k) * dom_d;
-                    if (target_off < 0 || target_off >= 64) break;  // STRICT 4KB physical page invariant
-                    if (((e->touched_mask >> static_cast<uint32_t>(target_off)) & 1ULL) != 0ULL) {
-                        continue;
+                if (is_probe) {
+                    max_lead = 1u;
+                    budget = 1u;
+                    force_no_l2 = true;
+                } else if (bw_pressure == 0u) {
+                    if (verified && s6_prec >= 0.80 && eff_late >= 0.50) {
+                        max_lead = 24u;
+                        budget = 5u;
+                    } else if (verified && s6_prec >= 0.72) {
+                        max_lead = 16u;
+                        budget = 4u;
+                    } else if (!verified || s6_prec >= 0.55) {
+                        max_lead = hi_conf ? 8u : 6u;
+                        budget = hi_conf ? 3u : 2u;
+                    } else {
+                        max_lead = 4u;
+                        budget = 1u;
                     }
-                    const uint64_t pf_cl = (ev.page << 6) | static_cast<uint64_t>(target_off);
-                    if ((pf_cl >> 6) != ev.page) break;
+                } else if (bw_pressure == 1u) {
+                    if (verified && s6_prec >= 0.82 && eff_late >= 0.50 && ev.dram_bw < 9u) {
+                        max_lead = 20u;
+                        budget = 4u;
+                    } else if (verified && s6_prec >= 0.75) {
+                        max_lead = 14u;
+                        budget = 3u;
+                    } else if (!verified || s6_prec >= 0.55) {
+                        max_lead = 6u;
+                        budget = 2u;
+                    } else {
+                        max_lead = 3u;
+                        budget = 1u;
+                    }
+                } else if (bw_pressure == 2u) {
+                    if (verified && s6_prec >= 0.78) {
+                        max_lead = 8u;
+                        budget = 2u;
+                    } else if (verified && s6_prec >= 0.60) {
+                        max_lead = 4u;
+                        budget = 2u;
+                    } else if (!verified) {
+                        max_lead = 3u;
+                        budget = 1u;
+                    } else {
+                        max_lead = 0u;
+                        budget = 0u;
+                    }
+                } else {  // bw_pressure >= 3u (saturated LimitBW)
+                    if (verified && s6_prec >= 0.82) {
+                        max_lead = 5u;
+                        budget = 1u;
+                    } else if (verified && s6_prec >= 0.78) {
+                        max_lead = 4u;
+                        budget = 1u;
+                    } else {
+                        max_lead = 0u;
+                        budget = 0u;
+                    }
+                }
 
-                    const uint8_t bkt = static_cast<uint8_t>(zbit | cbit | ((k >= 3u) ? 2u : 0u));
-                    if (spatial_proposals.push(pf_cl, SPEC_ID, bkt, fill_l2, priority)) {
-                        ++emitted;
-                        if (hi_conf) ++hiconf_emitted;
+                // Per-stream marginal accuracy cap
+                if (!is_probe && st_tot >= 16u && st_acc < marginal_th) {
+                    max_lead = std::min<uint8_t>(max_lead, 4u);
+                    budget = std::min<uint8_t>(budget, 1u);
+                    force_no_l2 = true;
+                }
+
+                if (max_lead > 0u && budget > 0u) {
+                    const uint8_t min_lead = std::min<uint8_t>(2u, max_lead);
+                    const uint8_t end_k = is_probe
+                                              ? 1u
+                                              : static_cast<uint8_t>(std::clamp<uint32_t>(raw_lead, min_lead, max_lead));
+
+                    uint8_t start_k = 1u;
+                    if (!is_probe && !force_no_l2 && verified && eff_late > 0.50 &&
+                        s6_prec >= 0.72 && bw_pressure <= 1u && dt * 3u < fill &&
+                        end_k >= 6u && e->get_dense_count() >= 4u) {
+                        const uint32_t skip = (eff_late >= 0.70) ? std::min<uint32_t>(3u, raw_lead >> 2)
+                                                                 : std::min<uint32_t>(2u, raw_lead >> 3);
+                        const uint32_t max_skip = std::min<uint32_t>(3u, static_cast<uint32_t>(end_k - 1u));
+                        start_k = static_cast<uint8_t>(std::clamp<uint32_t>(skip, 1u, max_skip));
+                    }
+
+                    // Immediate page-entry ramp-up on historically dense pages
+                    if (!is_probe && !force_no_l2 && e->get_dense_count() <= 4u &&
+                        hist_ema_density >= 24u && bw_pressure <= 1u && ev.dram_bw < 9u &&
+                        (!verified || s6_prec >= 0.72)) {
+                        const uint8_t ramp_b =
+                            (bw_pressure == 0u || (verified && s6_prec >= 0.82 && eff_late >= 0.50)) ? 5u : 4u;
+                        budget = std::max<uint8_t>(budget, ramp_b);
+                    }
+
+                    const bool fill_l2 = !force_no_l2 && (e->delta_conf >= 4u && bw_pressure <= 2u);
+                    const uint8_t priority = (hi_conf && !force_no_l2) ? 170u : 145u;
+                    const uint8_t zbit = (ev.ip == 0u) ? 4u : 0u;
+                    const uint8_t cbit = hi_conf ? 1u : 0u;
+
+                    uint8_t emitted = 0u;
+                    for (uint8_t k = start_k; k <= end_k && emitted < budget; ++k) {
+                        const int32_t target_off =
+                            static_cast<int32_t>(ev.page_offset) + static_cast<int32_t>(k) * dom_d;
+                        if (target_off < 0 || target_off >= 64) break;  // STRICT 4KB physical page invariant
+                        if (((e->touched_mask >> static_cast<uint32_t>(target_off)) & 1ULL) != 0ULL) {
+                            continue;
+                        }
+                        const uint64_t pf_cl = (ev.page << 6) | static_cast<uint64_t>(target_off);
+                        if ((pf_cl >> 6) != ev.page) break;
+
+                        const uint8_t bkt = static_cast<uint8_t>(zbit | cbit | ((k >= 3u) ? 2u : 0u));
+                        if (spatial_proposals.push(pf_cl, SPEC_ID, bkt, fill_l2, priority)) {
+                            ++emitted;
+                            if (hi_conf && !force_no_l2) ++hiconf_emitted;
+                        }
                     }
                 }
             }
         }
 
         // -------------------------------------------------------------------------
-        // Part B: Spatial/BOP Late-Offset Lead Booster (for late high-precision s3/s5)
+        // Part B: Expanded Multi-Specialist Late-Offset Lead Booster (s2/s3/s4/s5)
+        // Strictly gated to non-congested DRAM BW (bp <= 1 && dram_bw < 9) and monotone stride coherence for s2/s4.
         // -------------------------------------------------------------------------
         const uint8_t boost_bkt = (ev.ip == 0u) ? 7u : 3u;
         const bool boost_prec_ok =
             (credit.sample_count(SPEC_ID, boost_bkt, bw_hi) < 16u) ||
-            (credit.precision(SPEC_ID, boost_bkt, bw_hi) >= 0.40);
+            (credit.precision(SPEC_ID, boost_bkt, bw_hi) >= 0.45);
 
-        if (bw_pressure <= 1u && boost_prec_ok && orig_prop_count > 0u &&
+        if (bw_pressure <= 1u && ev.dram_bw < 9u && boost_prec_ok && orig_prop_count > 0u &&
             e->ema_dt > 0u && static_cast<uint32_t>(e->ema_dt) < (fill >> 1)) {
             int32_t best_d = 0;
             double best_score = -1.0;
             int32_t best_abs_d = 0;
+            double best_prec = 0.0;
+            double best_late = 0.0;
 
             for (size_t i = 0; i < orig_prop_count; ++i) {
                 const auto& p = spatial_proposals.items[i];
-                if (p.specialist_id != 3u && p.specialist_id != 5u) continue;
-                // Only extrapolate strided BOP (s3 bit1==0) or Velocity (s5 bit1==0) proposals
-                if ((p.bucket_id & 2u) != 0u) continue;
+                bool is_s2_s4 = false;
+                bool eligible = false;
+                if (p.specialist_id == 3u || p.specialist_id == 5u) {
+                    // Strided BOP (s3 bit1==0) or Velocity (s5 bit1==0)
+                    eligible = ((p.bucket_id & 2u) == 0u);
+                } else if (p.specialist_id == 2u || p.specialist_id == 4u) {
+                    // High-confidence s2 (page_delta_sig) or s4 (rl_tile_offset)
+                    eligible = ((p.bucket_id & 1u) != 0u);
+                    is_s2_s4 = true;
+                }
+                if (!eligible) continue;
                 if ((p.pf_cl_addr >> 6) != ev.page) continue;
 
                 const int32_t p_off = static_cast<int32_t>(p.pf_cl_addr & 63u);
@@ -502,16 +654,34 @@ public:
                 const int32_t ad = (d < 0) ? -d : d;
                 if (ad < 1 || ad > 8) continue;
 
+                // For s2/s4, only extrapolate when the active page is genuinely striding in direction d
+                if (is_s2_s4) {
+                    const bool stride_coherent =
+                        (e->dom_delta == d) ||
+                        (e->delta_conf >= 2u &&
+                         ((d > 0 && e->dom_delta > 0) || (d < 0 && e->dom_delta < 0)));
+                    if (!stride_coherent) continue;
+                }
+
                 if (credit.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) continue;
                 const double p_prec = credit.precision(p.specialist_id, p.bucket_id, bw_hi);
                 const double p_late = credit.late_rate(p.specialist_id, p.bucket_id, bw_hi);
-                if (p_prec < 0.70 || p_late <= 0.45) continue;
+                if (is_s2_s4) {
+                    const double min_p = (bw_pressure == 0u) ? 0.72 : 0.78;
+                    if (p_prec < min_p || p_late < 0.50) continue;
+                } else if (bw_pressure == 0u) {
+                    if (p_prec < 0.68 || p_late < 0.48) continue;
+                } else {
+                    if (p_prec < 0.72 || p_late <= 0.45) continue;
+                }
 
                 const double sc = p_prec * static_cast<double>(p.priority);
                 if (sc > best_score || (sc == best_score && ad > best_abs_d)) {
                     best_score = sc;
                     best_d = d;
                     best_abs_d = ad;
+                    best_prec = p_prec;
+                    best_late = p_late;
                 }
             }
 
@@ -527,8 +697,12 @@ public:
                     }
                 };
                 try_push_mult(2, 165u);
-                if (raw_lead >= 6u) {
+                if (raw_lead >= 5u) {
                     try_push_mult(3, 160u);
+                }
+                if (bw_pressure == 0u && ev.dram_bw <= 5u && best_prec >= 0.80 &&
+                    best_late >= 0.60 && raw_lead >= 8u) {
+                    try_push_mult(4, 155u);
                 }
             }
         }
