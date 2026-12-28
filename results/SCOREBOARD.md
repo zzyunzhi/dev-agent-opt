@@ -60,3 +60,6 @@
 | 2026-12-28T08:05:54Z | `agent_r5_long_held_out_test` | `exp/r5-composed` | `held_out_test` | 1.54645 | 1.006x (+0.62%) | 9/9 | PASS | 186.5 | **LONG_CHAMPION** | Long-horizon verification (2M+6M): agent_r5_champion (123.78 KB) on held_out_test |
 | 2026-12-28T08:09:01Z | `dpc4_pythia_long_train_gate` | `main` | `train_gate` | 1.78193 | - | 9/9 | PASS | 266.9 | **LONG_BASELINE** | Long-horizon verification (2M+6M): Pythia RL on train_gate |
 | 2026-12-28T08:13:28Z | `agent_r5_long_train_gate` | `exp/r5-composed` | `train_gate` | 1.78468 | 1.002x (+0.15%) | 9/9 | PASS | 280.1 | **LONG_CHAMPION** | Long-horizon verification (2M+6M): agent_r5_champion (123.78 KB) on train_gate |
+| 2026-12-28T08:51:23Z | `dpc4_pythia_train_gate_v2_500k_2000k` | `main` | `train_mine` | 1.09047 | - | 41/41 | PASS | 1266.5 | **V2_BASELINE** | Official DPC-4 Pythia RL on train_gate_v2 (500K+2000K) |
+| 2026-12-28T09:14:44Z | `dpc4_pythia_train_gate_v2_500k_2000k` | `main` | `train_gate_v2` | 1.09353 | - | 16/16 | PASS | 1103.8 | **V2_BASELINE** | Official DPC-4 Pythia RL on train_gate_v2 (500K+2000K) |
+| 2026-12-28T09:33:08Z | `agent_r5_train_gate_v2_500k_2000k` | `exp/r5-composed` | `train_gate_v2` | 1.11464 | 1.019x (+1.93%) | 16/16 | PASS | 971.5 | **V2_GATE** | agent_r5 (126752B) on train_gate_v2 (500K+2000K) |
