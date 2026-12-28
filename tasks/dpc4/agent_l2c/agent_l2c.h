@@ -247,7 +247,7 @@ public:
                   "tuning storage addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 128 + 4,160 + 32,768 + 30,784 + 18,752 + 12,304 + 7,296 = 126,752 bytes (123.78 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 128 + 4,160 + 32,768 + 25,920 + 26,432 + 12,304 + 7,296 = 129,568 bytes (126.53 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
@@ -262,7 +262,7 @@ public:
         agent_l2c_ns::PageFootprintVelocitySpecialist::STORAGE_BYTES +
         agent_l2c_ns::TimelinessLeadStreamer::STORAGE_BYTES;
 
-    static_assert(HW_STORAGE_BYTES == 126752,
+    static_assert(HW_STORAGE_BYTES == 129568,
                   "agent_l2c hardware state accounting mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");

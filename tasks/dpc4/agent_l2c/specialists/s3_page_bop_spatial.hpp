@@ -28,14 +28,6 @@ public:
         8, -8, 10, -10, 12, -12, 16, -16, 20, -20, 24, -24
     };
 
-    struct RrEntry {
-        uint32_t page_tag = 0;
-        uint8_t offset = 0;
-        uint8_t valid = 0;
-        uint16_t epoch = 0;
-    };
-    static_assert(sizeof(RrEntry) == 8, "RrEntry must be 8 bytes");
-
     struct BopState {
         std::array<uint16_t, NUM_OFFSETS> scores{};  // 48 bytes
         uint8_t test_idx = 0;
@@ -59,22 +51,28 @@ public:
     static_assert(sizeof(ApatEntry) == 16, "ApatEntry must be 16 bytes");
 
     // 2-bit saturating confidence per cache line [0..63] via parallel bitplanes (conf_bit1, conf_bit0)
-    struct SphtEntry {
+    // Lossless SoA compaction: splits 24B SphtEntry into 16B SphtBits + 4B SphtMeta (saves 4,096 B).
+    struct SphtBits {
         uint64_t conf_bit0 = 0;
         uint64_t conf_bit1 = 0;
-        uint32_t sig_tag = 0;
-        uint16_t commits = 0;
-        uint8_t trigger_off = 0;
+    };
+    static_assert(sizeof(SphtBits) == 16, "SphtBits must be 16 bytes");
+
+    struct SphtMeta {
+        uint16_t sig_tag = 0;
+        uint8_t commits = 0;
         uint8_t lru = 0;
     };
-    static_assert(sizeof(SphtEntry) == 24, "SphtEntry must be 24 bytes");
+    static_assert(sizeof(SphtMeta) == 4, "SphtMeta must be 4 bytes");
 
     static constexpr size_t STORAGE_BYTES =
-        RR_SIZE * sizeof(RrEntry) +                  //  2,048 bytes
-        sizeof(BopState) +                           //     64 bytes
-        APAT_SETS * APAT_WAYS * sizeof(ApatEntry) +  //  4,096 bytes
-        SPHT_SETS * SPHT_WAYS * sizeof(SphtEntry);   // 24,576 bytes
-    static_assert(STORAGE_BYTES == 30784, "PageBopSpatialSpecialist must be exactly 30,784 bytes");
+        APAT_SETS * APAT_WAYS * sizeof(ApatEntry) +    //  4,096 bytes
+        SPHT_SETS * SPHT_WAYS * sizeof(SphtBits) +     // 16,384 bytes
+        RR_SIZE * sizeof(uint32_t) +                   //  1,024 bytes
+        sizeof(BopState) +                             //     64 bytes
+        SPHT_SETS * SPHT_WAYS * sizeof(SphtMeta) +     //  4,096 bytes
+        RR_SIZE * sizeof(uint8_t);                     //    256 bytes
+    static_assert(STORAGE_BYTES == 25920, "PageBopSpatialSpecialist must be exactly 25,920 bytes");
 
     struct Candidate {
         uint64_t pf_cl_addr = 0;
@@ -83,13 +81,16 @@ public:
     };
 
     void reset() {
-        for (auto& r : rr_) r = RrEntry{};
-        bop_ = BopState{};
-        bop_.epoch = 1;
         for (auto& s : apat_)
             for (auto& e : s) e = ApatEntry{};
-        for (auto& s : spht_)
-            for (auto& e : s) e = SphtEntry{};
+        for (auto& s : spht_bits_)
+            for (auto& e : s) e = SphtBits{};
+        rr_tags_.fill(0);
+        bop_ = BopState{};
+        bop_.epoch = 1;
+        for (auto& s : spht_meta_)
+            for (auto& e : s) e = SphtMeta{};
+        rr_off_valid_.fill(0);
     }
 
     template <size_t MAX_CANDS>
@@ -114,8 +115,9 @@ public:
 
         // 3. Emit SPHT spatial footprint prefetches on new page trigger
         if (new_page_trigger && (!bw_hi || bucket_prec >= 0.35)) {
-            const SphtEntry* sp = lookup_spht(sig);
-            if (sp != nullptr && sp->commits >= 2u) {
+            uint8_t sp_commits = 0;
+            const SphtBits* sp = lookup_spht(sig, sp_commits);
+            if (sp != nullptr && sp_commits >= 2u) {
                 // Counter == 3 (conf_bit1 & conf_bit0) prioritized first;
                 // Counter == 2 (conf_bit1 & ~conf_bit0) also eligible under FullBW.
                 uint64_t hi_mask = (sp->conf_bit1 & sp->conf_bit0) & ~current_mask;
@@ -212,8 +214,9 @@ private:
         const int test_off = static_cast<int>(offset) - static_cast<int>(cand_off);
         if (test_off >= 0 && test_off < 64) {
             const uint32_t rr_idx = static_cast<uint32_t>((hash_val(page) ^ static_cast<uint64_t>(test_off)) & (RR_SIZE - 1u));
-            const auto& r = rr_[rr_idx];
-            if (r.valid && r.page_tag == page_tag && r.offset == static_cast<uint8_t>(test_off)) {
+            const uint8_t ov = rr_off_valid_[rr_idx];
+            if ((ov & 0x80u) != 0u && rr_tags_[rr_idx] == page_tag &&
+                static_cast<uint8_t>(ov & 0x3Fu) == static_cast<uint8_t>(test_off)) {
                 if (bop_.scores[bop_.test_idx] < 31u) {
                     ++bop_.scores[bop_.test_idx];
                 }
@@ -222,7 +225,8 @@ private:
 
         // Insert current (page, offset) into RR
         const uint32_t cur_rr_idx = static_cast<uint32_t>((hash_val(page) ^ static_cast<uint64_t>(offset)) & (RR_SIZE - 1u));
-        rr_[cur_rr_idx] = RrEntry{page_tag, offset, 1u, bop_.epoch};
+        rr_tags_[cur_rr_idx] = page_tag;
+        rr_off_valid_[cur_rr_idx] = static_cast<uint8_t>(0x80u | (offset & 0x3Fu));
 
         ++bop_.test_idx;
         if (bop_.test_idx >= NUM_OFFSETS) {
@@ -284,7 +288,7 @@ private:
                          : (((set[1].trigger_off & 0x80u) == 0) ? 1u
                          : ((set[0].access_cnt_lru & 0x80u) ? 0u : 1u));
         if ((set[vic].trigger_off & 0x80u) && (set[vic].access_cnt_lru & 0x3Fu) >= 2u) {
-            commit_spht(set[vic].trigger_sig, static_cast<uint8_t>(set[vic].trigger_off & 0x3Fu), set[vic].footprint_mask);
+            commit_spht(set[vic].trigger_sig, set[vic].footprint_mask);
         }
 
         set[vic].footprint_mask = (1ULL << offset);
@@ -298,58 +302,63 @@ private:
         out_new_trigger = true;
     }
 
-    const SphtEntry* lookup_spht(uint16_t sig) const {
+    const SphtBits* lookup_spht(uint16_t sig, uint8_t& out_commits) const {
         const uint32_t set_idx = static_cast<uint32_t>(hash_val(sig) & (SPHT_SETS - 1u));
-        const uint32_t tag = static_cast<uint32_t>(sig);
-        const auto& set = spht_[set_idx];
+        const auto& mset = spht_meta_[set_idx];
         for (size_t w = 0; w < SPHT_WAYS; ++w) {
-            if (set[w].commits > 0 && set[w].sig_tag == tag) {
-                return &set[w];
+            if (mset[w].commits > 0 && mset[w].sig_tag == sig) {
+                out_commits = mset[w].commits;
+                return &spht_bits_[set_idx][w];
             }
         }
+        out_commits = 0;
         return nullptr;
     }
 
-    void commit_spht(uint16_t sig, uint8_t trig_off, uint64_t mask) {
+    void commit_spht(uint16_t sig, uint64_t mask) {
         const uint32_t set_idx = static_cast<uint32_t>(hash_val(sig) & (SPHT_SETS - 1u));
-        const uint32_t tag = static_cast<uint32_t>(sig);
-        auto& set = spht_[set_idx];
+        auto& mset = spht_meta_[set_idx];
+        auto& bset = spht_bits_[set_idx];
         size_t target = SPHT_WAYS;
         for (size_t w = 0; w < SPHT_WAYS; ++w) {
-            if (set[w].commits > 0 && set[w].sig_tag == tag) { target = w; break; }
+            if (mset[w].commits > 0 && mset[w].sig_tag == sig) { target = w; break; }
         }
         if (target == SPHT_WAYS) {
-            target = (set[0].commits == 0) ? 0u : ((set[1].commits == 0) ? 1u : (set[0].lru ? 0u : 1u));
-            set[target] = SphtEntry{};
-            set[target].sig_tag = tag;
-            set[target].trigger_off = trig_off;
-            set[target].conf_bit1 = mask;  // Initialize observed bits to confidence 2
-            set[target].conf_bit0 = 0;
-            set[target].commits = 1;
+            target = (mset[0].commits == 0) ? 0u : ((mset[1].commits == 0) ? 1u : (mset[0].lru ? 0u : 1u));
+            mset[target] = SphtMeta{};
+            mset[target].sig_tag = sig;
+            mset[target].commits = 1;
+            bset[target].conf_bit1 = mask;  // Initialize observed bits to confidence 2
+            bset[target].conf_bit0 = 0;
         } else {
             // O(1) bitwise parallel 2-bit saturating counter update across all 64 cache lines
-            uint64_t b0 = set[target].conf_bit0;
-            uint64_t b1 = set[target].conf_bit1;
+            uint64_t b0 = bset[target].conf_bit0;
+            uint64_t b1 = bset[target].conf_bit1;
             const uint64_t inc = mask & ~(b1 & b0);
             b1 ^= (inc & b0);
             b0 ^= inc;
             const uint64_t dec = (~mask) & (b1 | b0);
             b1 ^= (dec & ~b0);
             b0 ^= dec;
-            set[target].conf_bit0 = b0;
-            set[target].conf_bit1 = b1;
-            if (set[target].commits < 65535u) ++set[target].commits;
+            bset[target].conf_bit0 = b0;
+            bset[target].conf_bit1 = b1;
+            if (mset[target].commits < 255u) ++mset[target].commits;
         }
-        set[target].lru = 0;
-        set[1u - target].lru = 1;
+        mset[target].lru = 0;
+        mset[1u - target].lru = 1;
     }
 
-    std::array<RrEntry, RR_SIZE> rr_{};
-    BopState bop_{};
-    std::array<std::array<ApatEntry, APAT_WAYS>, APAT_SETS> apat_{};
-    std::array<std::array<SphtEntry, SPHT_WAYS>, SPHT_SETS> spht_{};
+    // Ordered by descending alignment (8, 4, 2, 1) -> zero compiler padding (exact 25,920 B)
+    std::array<std::array<ApatEntry, APAT_WAYS>, APAT_SETS> apat_{};     //  4,096 B
+    std::array<std::array<SphtBits, SPHT_WAYS>, SPHT_SETS> spht_bits_{}; // 16,384 B
+    std::array<uint32_t, RR_SIZE> rr_tags_{};                            //  1,024 B
+    BopState bop_{};                                                     //     64 B
+    std::array<std::array<SphtMeta, SPHT_WAYS>, SPHT_SETS> spht_meta_{}; //  4,096 B
+    std::array<uint8_t, RR_SIZE> rr_off_valid_{};                        //    256 B
 };
 
+static_assert(sizeof(PageBopSpatialSpecialist) == 25920,
+              "PageBopSpatialSpecialist must be exactly 25,920 bytes");
 static_assert(sizeof(PageBopSpatialSpecialist) == PageBopSpatialSpecialist::STORAGE_BYTES,
               "PageBopSpatialSpecialist actual size must match STORAGE_BYTES");
 
