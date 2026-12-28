@@ -45,6 +45,7 @@ void agent_l2c::prefetcher_initialize() {
     bw_mon_.reset();
     s0_next_line_.reset();
     s1_ip_stride_.reset();
+    s2_page_delta_sig_.reset();
 
     if (const char* out = std::getenv("AGENTOPT_RESIDUAL_OUT")) {
         if (out[0] != '\0') {
@@ -122,7 +123,10 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     if (knobs_.enable_mask & (1u << 1)) {
         s1_ip_stride_.propose(ev, 1, proposals, ip_min_conf, ip_la_b1, ip_la_b2, bw_pressure);
     }
-    // Skip next_line when ip_stride already matched this PC (avoids +1 pollution on non-unit strides)
+    if (knobs_.enable_mask & (1u << 2)) {
+        s2_page_delta_sig_.operate(ev, bw_pressure, bw_hi, credit_, proposals);
+    }
+    // Skip next_line when ip_stride or page_delta_sig already matched (avoids +1 pollution on non-unit strides)
     if ((knobs_.enable_mask & (1u << 0)) && proposals.count == 0) {
         s0_next_line_.propose(ev, 0, proposals, nl_la, pc_throttled);
     }
@@ -134,12 +138,21 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         size_t idx;
         double score;
         double prec;
+        double decision_prec;
     };
     std::array<Ranked, agent_l2c_ns::MAX_PROPOSALS> order{};
     for (size_t i = 0; i < proposals.count; ++i) {
         const auto& p = proposals.items[i];
         const double prec = credit_.precision(p.specialist_id, p.bucket_id, bw_hi);
-        order[i] = {i, prec * static_cast<double>(p.priority), prec};
+        double dec_prec = prec;
+        // Avoid cold-start starvation under saturated LimitBW for high-confidence s2 buckets;
+        // after 8 real observations (total >= 12), pure CreditTracker precision takes over.
+        if (p.specialist_id == agent_l2c_ns::PageDeltaSigSpecialist::SPEC_ID &&
+            (p.bucket_id & 1u) != 0u &&
+            credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
+            dec_prec = std::max(prec, 0.52);
+        }
+        order[i] = {i, dec_prec * static_cast<double>(p.priority), prec, dec_prec};
     }
     std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(proposals.count),
               [](const Ranked& a, const Ranked& b) { return a.score > b.score; });
@@ -158,11 +171,16 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         const auto& r = order[i];
         const auto& p = proposals.items[r.idx];
 
+        // Strict 4 KB physical page invariant (L2C uses randomized physical addresses)
+        if ((p.pf_cl_addr >> 6) != ev.page) continue;
+
         // Avoid re-issuing lines already tracked in-flight/resident in CreditTracker
         if (credit_.is_inflight(p.pf_cl_addr)) continue;
 
+        // pc_filter_ only tracks outcomes of PC-based specialists (0 and 1)
+        const bool eff_pc_noisy = (p.specialist_id <= 1u) ? pc_noisy : false;
         const auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
-            r.prec, p.specialist_id, p.bucket_id, bw_pressure, pc_noisy,
+            r.decision_prec, p.specialist_id, p.bucket_id, bw_pressure, eff_pc_noisy,
             ev.is_prefetch_trigger, p.fill_l2, mshr_occ, knobs_.mshr_fill_l2_cap, bw_mon_);
         if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop) continue;
 
@@ -212,7 +230,7 @@ void agent_l2c::prefetcher_final_stats() {
         probe_->flush({
             agent_l2c_ns::NextLineSpecialist::NAME,
             agent_l2c_ns::IpStrideSpecialist::NAME,
-            agent_l2c_ns::BwTimelinessController::NAME,
+            agent_l2c_ns::PageDeltaSigSpecialist::NAME,
         });
     }
 }

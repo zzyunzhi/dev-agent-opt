@@ -12,6 +12,7 @@
 #include "residual_probe.hpp"
 #include "specialists/s0_next_line.hpp"
 #include "specialists/s1_ip_stride.hpp"
+#include "specialists/s2_page_delta_sig.hpp"
 #include "specialists/tuning_bw_timeliness.hpp"
 #include "types.hpp"
 
@@ -236,14 +237,17 @@ public:
                   "tuning_bw_timeliness addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 = 20,560 bytes (~20.1 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 32,768 = 53,328 bytes (~52.1 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
         agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
-        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES;
+        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
+        agent_l2c_ns::PageDeltaSigSpecialist::STORAGE_BYTES;
 
+    static_assert(agent_l2c_ns::PageDeltaSigSpecialist::STORAGE_BYTES <= 32768,
+                  "PageDeltaSigSpecialist addition exceeds 32 KB cap!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
 
@@ -268,6 +272,7 @@ private:
     agent_l2c_ns::BwCongestionMonitor bw_mon_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
+    agent_l2c_ns::PageDeltaSigSpecialist s2_page_delta_sig_{};
 
     // Out-of-band diagnostic probe (null during train_gate & held_out_test!)
     std::unique_ptr<agent_l2c_ns::ResidualProbe> probe_;
