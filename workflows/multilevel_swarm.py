@@ -374,7 +374,7 @@ for cr in coder_results:
 
     tag = branch.split("/", 1)[-1].replace("-", "_")
     # Use L2C storage param <= 131072 for framework constraint check (individual level budget already static_assert verified)
-    chk_storage = cr["storage_bytes"] if TARGET_LEVEL == "l2c" else 126752
+    chk_storage = cr["storage_bytes"] if TARGET_LEVEL == "l2c" else int(args.get("l2c_storage_bytes", 127776))
 
     mine_cmd = [
         str(CLI), "eval", "--task", "dpc4", "--manifest", str(MANIFEST),

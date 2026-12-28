@@ -1,0 +1,666 @@
+{
+  "pythia": {
+    "timestamp_utc": "2026-12-28T10:57:23Z",
+    "candidate_id": "dpc4_pythia_train_gate_v2_5000k_20000k",
+    "task": "dpc4",
+    "git_branch": "main",
+    "git_commit": "dpc4",
+    "split": "train_gate_v2",
+    "aggregate_score": 1.194197,
+    "higher_is_better": true,
+    "aggregation": "geomean",
+    "num_ok": 16,
+    "num_examples": 16,
+    "constraints_ok": true,
+    "runtime_sec": 1507.63,
+    "decision": "V2_BASELINE",
+    "notes": "Official DPC-4 Pythia RL on train_gate_v2 (5000K+20000K)",
+    "family_scores": {
+      "Graph/Ligra/Components": 0.883269,
+      "Graph/Ligra/PageRank": 0.434624,
+      "Graph/Ligra/Triangle": 1.534483,
+      "SPEC17/602.gcc": 1.836292,
+      "SPEC17/603.bwaves": 2.660624,
+      "SPEC17/627.cam4": 2.401617,
+      "SPEC17/638.imagick": 4.1945,
+      "SPEC17/649.fotonik3d": 3.10385,
+      "SPEC17/657.xz": 2.75209,
+      "ai-ml/bark": 1.095949,
+      "ai-ml/clip": 2.880465,
+      "gtrace_v2/bravo": 0.357078,
+      "gtrace_v2/sierra.a.3": 0.480162,
+      "gtrace_v2/tahoe": 0.576868,
+      "gtrace_v2/whiskey": 0.383548
+    },
+    "mean_metrics": {
+      "fullbw_ipc": 1.796886,
+      "l1d_pf_accuracy": 0.732382,
+      "l2c_mpki": 3.75655,
+      "l2c_pf_accuracy": 0.684114,
+      "l2c_pf_late_rate": 0.0,
+      "limitbw_ipc": 1.524454,
+      "llc_mpki": 2.668162
+    },
+    "constraints": [
+      {
+        "name": "L1D_storage_bytes",
+        "passed": true,
+        "actual": 0.0,
+        "limit": 32768.0,
+        "detail": "not specified (baseline/default)"
+      },
+      {
+        "name": "L2C_storage_bytes",
+        "passed": true,
+        "actual": 26214.0,
+        "limit": 131072.0,
+        "detail": "within DPC4 hardware cap"
+      },
+      {
+        "name": "LLC_storage_bytes",
+        "passed": true,
+        "actual": 0.0,
+        "limit": 262144.0,
+        "detail": "not specified (baseline/default)"
+      },
+      {
+        "name": "binary_exists",
+        "passed": true,
+        "actual": 1.0,
+        "limit": 1.0,
+        "detail": "/Users/yzzhang/dev/dev-agent-opt/third_party/champsim/bin/1C.fullBW.baseline"
+      }
+    ],
+    "per_example": [
+      {
+        "id": "spec_gcc_734B",
+        "family": "SPEC17/602.gcc",
+        "ok": true,
+        "score": 1.836292,
+        "runtime_sec": 430.76,
+        "metrics": {
+          "fullbw_ipc": 1.93096,
+          "l1d_pf_accuracy": 0.987808,
+          "l2c_mpki": 0.3809,
+          "l2c_pf_accuracy": 0.783968,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 1.746266,
+          "llc_mpki": 0.30055
+        }
+      },
+      {
+        "id": "spec_bwaves_5359B",
+        "family": "SPEC17/603.bwaves",
+        "ok": true,
+        "score": 2.660624,
+        "runtime_sec": 195.12,
+        "metrics": {
+          "fullbw_ipc": 2.66526,
+          "l1d_pf_accuracy": 0.985969,
+          "l2c_mpki": 0.0013,
+          "l2c_pf_accuracy": 0.99803,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.655997,
+          "llc_mpki": 0.00105
+        }
+      },
+      {
+        "id": "spec_cam4_573B",
+        "family": "SPEC17/627.cam4",
+        "ok": true,
+        "score": 2.401617,
+        "runtime_sec": 251.06,
+        "metrics": {
+          "fullbw_ipc": 2.460581,
+          "l1d_pf_accuracy": 0.674175,
+          "l2c_mpki": 0.16135,
+          "l2c_pf_accuracy": 0.983623,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.344066,
+          "llc_mpki": 0.1226
+        }
+      },
+      {
+        "id": "spec_imagick_4128B",
+        "family": "SPEC17/638.imagick",
+        "ok": true,
+        "score": 4.1945,
+        "runtime_sec": 148.03,
+        "metrics": {
+          "fullbw_ipc": 4.195155,
+          "l1d_pf_accuracy": 0.718056,
+          "l2c_mpki": 0.00125,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 4.193845,
+          "llc_mpki": 0.00125
+        }
+      },
+      {
+        "id": "spec_fotonik_1B",
+        "family": "SPEC17/649.fotonik3d",
+        "ok": true,
+        "score": 3.10385,
+        "runtime_sec": 199.75,
+        "metrics": {
+          "fullbw_ipc": 3.103868,
+          "l1d_pf_accuracy": 0.0,
+          "l2c_mpki": 0.0,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 3.103832,
+          "llc_mpki": 0.0
+        }
+      },
+      {
+        "id": "spec_xz_56B",
+        "family": "SPEC17/657.xz",
+        "ok": true,
+        "score": 2.75209,
+        "runtime_sec": 271.83,
+        "metrics": {
+          "fullbw_ipc": 2.755939,
+          "l1d_pf_accuracy": 0.999272,
+          "l2c_mpki": 0.00655,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.748247,
+          "llc_mpki": 0.00655
+        }
+      },
+      {
+        "id": "graph_ligra_comp",
+        "family": "Graph/Ligra/Components",
+        "ok": true,
+        "score": 0.883269,
+        "runtime_sec": 649.86,
+        "metrics": {
+          "fullbw_ipc": 1.49629,
+          "l1d_pf_accuracy": 0.999965,
+          "l2c_mpki": 0.2691,
+          "l2c_pf_accuracy": 0.668324,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.521399,
+          "llc_mpki": 0.1988
+        }
+      },
+      {
+        "id": "graph_ligra_pr",
+        "family": "Graph/Ligra/PageRank",
+        "ok": true,
+        "score": 0.434624,
+        "runtime_sec": 1257.29,
+        "metrics": {
+          "fullbw_ipc": 0.64574,
+          "l1d_pf_accuracy": 0.999961,
+          "l2c_mpki": 7.478549,
+          "l2c_pf_accuracy": 0.715333,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.292529,
+          "llc_mpki": 3.561849
+        }
+      },
+      {
+        "id": "graph_ligra_tri",
+        "family": "Graph/Ligra/Triangle",
+        "ok": true,
+        "score": 1.534483,
+        "runtime_sec": 273.26,
+        "metrics": {
+          "fullbw_ipc": 1.598818,
+          "l1d_pf_accuracy": 0.523318,
+          "l2c_mpki": 0.51205,
+          "l2c_pf_accuracy": 0.934616,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 1.472737,
+          "llc_mpki": 0.1807
+        }
+      },
+      {
+        "id": "gtrace_bravo_0001",
+        "family": "gtrace_v2/bravo",
+        "ok": true,
+        "score": 0.357078,
+        "runtime_sec": 683.35,
+        "metrics": {
+          "fullbw_ipc": 0.390498,
+          "l1d_pf_accuracy": 0.649885,
+          "l2c_mpki": 7.7002,
+          "l2c_pf_accuracy": 0.237718,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.326519,
+          "llc_mpki": 6.82945
+        }
+      },
+      {
+        "id": "gtrace_sierra_a3_0005",
+        "family": "gtrace_v2/sierra.a.3",
+        "ok": true,
+        "score": 0.480162,
+        "runtime_sec": 474.11,
+        "metrics": {
+          "fullbw_ipc": 0.519196,
+          "l1d_pf_accuracy": 0.287204,
+          "l2c_mpki": 6.226,
+          "l2c_pf_accuracy": 0.252521,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.444063,
+          "llc_mpki": 4.70145
+        }
+      },
+      {
+        "id": "gtrace_tahoe_0029",
+        "family": "gtrace_v2/tahoe",
+        "ok": true,
+        "score": 0.848066,
+        "runtime_sec": 614.72,
+        "metrics": {
+          "fullbw_ipc": 1.148261,
+          "l1d_pf_accuracy": 0.955477,
+          "l2c_mpki": 6.549299,
+          "l2c_pf_accuracy": 0.358246,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.626353,
+          "llc_mpki": 6.045949
+        }
+      },
+      {
+        "id": "gtrace_tahoe_0027",
+        "family": "gtrace_v2/tahoe",
+        "ok": true,
+        "score": 0.392395,
+        "runtime_sec": 662.65,
+        "metrics": {
+          "fullbw_ipc": 0.461343,
+          "l1d_pf_accuracy": 0.527063,
+          "l2c_mpki": 9.81315,
+          "l2c_pf_accuracy": 0.514449,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.333751,
+          "llc_mpki": 7.2654
+        }
+      },
+      {
+        "id": "gtrace_whiskey_0001",
+        "family": "gtrace_v2/whiskey",
+        "ok": true,
+        "score": 0.383548,
+        "runtime_sec": 552.85,
+        "metrics": {
+          "fullbw_ipc": 0.421434,
+          "l1d_pf_accuracy": 0.462724,
+          "l2c_mpki": 8.039,
+          "l2c_pf_accuracy": 0.329094,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.349068,
+          "llc_mpki": 7.18135
+        }
+      },
+      {
+        "id": "aiml_bark_coarse_5",
+        "family": "ai-ml/bark",
+        "ok": true,
+        "score": 1.095949,
+        "runtime_sec": 400.49,
+        "metrics": {
+          "fullbw_ipc": 1.635743,
+          "l1d_pf_accuracy": 0.960216,
+          "l2c_mpki": 11.9755,
+          "l2c_pf_accuracy": 0.630085,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.734286,
+          "llc_mpki": 5.55355
+        }
+      },
+      {
+        "id": "aiml_clip_1",
+        "family": "ai-ml/clip",
+        "ok": true,
+        "score": 2.880465,
+        "runtime_sec": 181.02,
+        "metrics": {
+          "fullbw_ipc": 3.321085,
+          "l1d_pf_accuracy": 0.987023,
+          "l2c_mpki": 0.9906,
+          "l2c_pf_accuracy": 0.53981,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.498304,
+          "llc_mpki": 0.7401
+        }
+      }
+    ]
+  },
+  "candidate": {
+    "timestamp_utc": "2026-12-28T14:54:50Z",
+    "candidate_id": "r6_composed_train_gate_v2_5000k_20000k",
+    "task": "dpc4",
+    "git_branch": "exp/r6-composed",
+    "git_commit": "0cce5ac",
+    "split": "train_gate_v2",
+    "aggregate_score": 1.204098,
+    "higher_is_better": true,
+    "aggregation": "geomean",
+    "num_ok": 16,
+    "num_examples": 16,
+    "constraints_ok": true,
+    "runtime_sec": 968.78,
+    "decision": "V2_GATE",
+    "baseline_score": 1.194197,
+    "ratio_vs_baseline": 1.008291,
+    "notes": "r6_composed (127776B) on train_gate_v2 (5000K+20000K)",
+    "family_scores": {
+      "Graph/Ligra/Components": 0.900581,
+      "Graph/Ligra/PageRank": 0.446888,
+      "Graph/Ligra/Triangle": 1.449897,
+      "SPEC17/602.gcc": 1.880627,
+      "SPEC17/603.bwaves": 2.660311,
+      "SPEC17/627.cam4": 2.411837,
+      "SPEC17/638.imagick": 4.194419,
+      "SPEC17/649.fotonik3d": 3.103862,
+      "SPEC17/657.xz": 2.750641,
+      "ai-ml/bark": 1.104704,
+      "ai-ml/clip": 2.885847,
+      "gtrace_v2/bravo": 0.367438,
+      "gtrace_v2/sierra.a.3": 0.490851,
+      "gtrace_v2/tahoe": 0.593503,
+      "gtrace_v2/whiskey": 0.38233
+    },
+    "mean_metrics": {
+      "fullbw_ipc": 1.81472,
+      "l1d_pf_accuracy": 0.731381,
+      "l2c_mpki": 3.470144,
+      "l2c_pf_accuracy": 0.782666,
+      "l2c_pf_late_rate": 0.0,
+      "limitbw_ipc": 1.520264,
+      "llc_mpki": 2.449278
+    },
+    "constraints": [
+      {
+        "name": "L1D_storage_bytes",
+        "passed": true,
+        "actual": 0.0,
+        "limit": 32768.0,
+        "detail": "not specified (baseline/default)"
+      },
+      {
+        "name": "L2C_storage_bytes",
+        "passed": true,
+        "actual": 127776.0,
+        "limit": 131072.0,
+        "detail": "within DPC4 hardware cap"
+      },
+      {
+        "name": "LLC_storage_bytes",
+        "passed": true,
+        "actual": 0.0,
+        "limit": 262144.0,
+        "detail": "not specified (baseline/default)"
+      },
+      {
+        "name": "binary_exists",
+        "passed": true,
+        "actual": 1.0,
+        "limit": 1.0,
+        "detail": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r6_composed"
+      }
+    ],
+    "per_example": [
+      {
+        "id": "spec_gcc_734B",
+        "family": "SPEC17/602.gcc",
+        "ok": true,
+        "score": 1.880627,
+        "runtime_sec": 227.96,
+        "metrics": {
+          "fullbw_ipc": 1.990791,
+          "l1d_pf_accuracy": 0.988839,
+          "l2c_mpki": 0.3321,
+          "l2c_pf_accuracy": 0.877775,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 1.776559,
+          "llc_mpki": 0.2878
+        }
+      },
+      {
+        "id": "spec_bwaves_5359B",
+        "family": "SPEC17/603.bwaves",
+        "ok": true,
+        "score": 2.660311,
+        "runtime_sec": 133.85,
+        "metrics": {
+          "fullbw_ipc": 2.665755,
+          "l1d_pf_accuracy": 0.981118,
+          "l2c_mpki": 0.00135,
+          "l2c_pf_accuracy": 0.991453,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.654878,
+          "llc_mpki": 0.00105
+        }
+      },
+      {
+        "id": "spec_cam4_573B",
+        "family": "SPEC17/627.cam4",
+        "ok": true,
+        "score": 2.411837,
+        "runtime_sec": 153.7,
+        "metrics": {
+          "fullbw_ipc": 2.468253,
+          "l1d_pf_accuracy": 0.682173,
+          "l2c_mpki": 0.16395,
+          "l2c_pf_accuracy": 0.967786,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.356712,
+          "llc_mpki": 0.11415
+        }
+      },
+      {
+        "id": "spec_imagick_4128B",
+        "family": "SPEC17/638.imagick",
+        "ok": true,
+        "score": 4.194419,
+        "runtime_sec": 117.83,
+        "metrics": {
+          "fullbw_ipc": 4.195045,
+          "l1d_pf_accuracy": 0.696736,
+          "l2c_mpki": 0.00165,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 4.193793,
+          "llc_mpki": 0.00115
+        }
+      },
+      {
+        "id": "spec_fotonik_1B",
+        "family": "SPEC17/649.fotonik3d",
+        "ok": true,
+        "score": 3.103862,
+        "runtime_sec": 135.46,
+        "metrics": {
+          "fullbw_ipc": 3.103858,
+          "l1d_pf_accuracy": 0.0,
+          "l2c_mpki": 0.0,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 3.103866,
+          "llc_mpki": 0.0
+        }
+      },
+      {
+        "id": "spec_xz_56B",
+        "family": "SPEC17/657.xz",
+        "ok": true,
+        "score": 2.750641,
+        "runtime_sec": 106.75,
+        "metrics": {
+          "fullbw_ipc": 2.755939,
+          "l1d_pf_accuracy": 0.999272,
+          "l2c_mpki": 0.00655,
+          "l2c_pf_accuracy": 1.0,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.745353,
+          "llc_mpki": 0.00655
+        }
+      },
+      {
+        "id": "graph_ligra_comp",
+        "family": "Graph/Ligra/Components",
+        "ok": true,
+        "score": 0.900581,
+        "runtime_sec": 369.95,
+        "metrics": {
+          "fullbw_ipc": 1.522144,
+          "l1d_pf_accuracy": 0.999988,
+          "l2c_mpki": 0.25105,
+          "l2c_pf_accuracy": 0.835797,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.532832,
+          "llc_mpki": 0.2072
+        }
+      },
+      {
+        "id": "graph_ligra_pr",
+        "family": "Graph/Ligra/PageRank",
+        "ok": true,
+        "score": 0.446888,
+        "runtime_sec": 787.57,
+        "metrics": {
+          "fullbw_ipc": 0.682277,
+          "l1d_pf_accuracy": 0.999953,
+          "l2c_mpki": 6.370999,
+          "l2c_pf_accuracy": 0.886865,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.29271,
+          "llc_mpki": 3.398549
+        }
+      },
+      {
+        "id": "graph_ligra_tri",
+        "family": "Graph/Ligra/Triangle",
+        "ok": true,
+        "score": 1.449897,
+        "runtime_sec": 139.07,
+        "metrics": {
+          "fullbw_ipc": 1.555615,
+          "l1d_pf_accuracy": 0.521876,
+          "l2c_mpki": 1.0679,
+          "l2c_pf_accuracy": 0.985453,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 1.351363,
+          "llc_mpki": 0.3464
+        }
+      },
+      {
+        "id": "gtrace_bravo_0001",
+        "family": "gtrace_v2/bravo",
+        "ok": true,
+        "score": 0.367438,
+        "runtime_sec": 415.04,
+        "metrics": {
+          "fullbw_ipc": 0.401202,
+          "l1d_pf_accuracy": 0.651423,
+          "l2c_mpki": 7.514,
+          "l2c_pf_accuracy": 0.601853,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.336515,
+          "llc_mpki": 6.3917
+        }
+      },
+      {
+        "id": "gtrace_sierra_a3_0005",
+        "family": "gtrace_v2/sierra.a.3",
+        "ok": true,
+        "score": 0.490851,
+        "runtime_sec": 307.05,
+        "metrics": {
+          "fullbw_ipc": 0.527595,
+          "l1d_pf_accuracy": 0.284083,
+          "l2c_mpki": 5.82275,
+          "l2c_pf_accuracy": 0.396392,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.456666,
+          "llc_mpki": 4.50345
+        }
+      },
+      {
+        "id": "gtrace_tahoe_0029",
+        "family": "gtrace_v2/tahoe",
+        "ok": true,
+        "score": 0.883047,
+        "runtime_sec": 377.92,
+        "metrics": {
+          "fullbw_ipc": 1.239495,
+          "l1d_pf_accuracy": 0.957126,
+          "l2c_mpki": 6.446049,
+          "l2c_pf_accuracy": 0.492015,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.629104,
+          "llc_mpki": 4.4912
+        }
+      },
+      {
+        "id": "gtrace_tahoe_0027",
+        "family": "gtrace_v2/tahoe",
+        "ok": true,
+        "score": 0.398899,
+        "runtime_sec": 464.98,
+        "metrics": {
+          "fullbw_ipc": 0.471138,
+          "l1d_pf_accuracy": 0.526236,
+          "l2c_mpki": 8.8677,
+          "l2c_pf_accuracy": 0.74048,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.337736,
+          "llc_mpki": 6.40255
+        }
+      },
+      {
+        "id": "gtrace_whiskey_0001",
+        "family": "gtrace_v2/whiskey",
+        "ok": true,
+        "score": 0.38233,
+        "runtime_sec": 386.55,
+        "metrics": {
+          "fullbw_ipc": 0.419649,
+          "l1d_pf_accuracy": 0.458639,
+          "l2c_mpki": 8.3044,
+          "l2c_pf_accuracy": 0.480083,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.348329,
+          "llc_mpki": 7.1632
+        }
+      },
+      {
+        "id": "aiml_bark_coarse_5",
+        "family": "ai-ml/bark",
+        "ok": true,
+        "score": 1.104704,
+        "runtime_sec": 321.92,
+        "metrics": {
+          "fullbw_ipc": 1.681307,
+          "l1d_pf_accuracy": 0.964606,
+          "l2c_mpki": 9.3384,
+          "l2c_pf_accuracy": 0.602929,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 0.725847,
+          "llc_mpki": 5.18465
+        }
+      },
+      {
+        "id": "aiml_clip_1",
+        "family": "ai-ml/clip",
+        "ok": true,
+        "score": 2.885847,
+        "runtime_sec": 137.32,
+        "metrics": {
+          "fullbw_ipc": 3.355464,
+          "l1d_pf_accuracy": 0.990029,
+          "l2c_mpki": 1.03345,
+          "l2c_pf_accuracy": 0.663773,
+          "l2c_pf_late_rate": 0.0,
+          "limitbw_ipc": 2.481956,
+          "llc_mpki": 0.68885
+        }
+      }
+    ]
+  }
+}

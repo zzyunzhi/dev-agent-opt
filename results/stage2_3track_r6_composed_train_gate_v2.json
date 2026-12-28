@@ -1,0 +1,18 @@
+{
+  "candidate": "r6_composed",
+  "branch": "exp/r6-composed",
+  "commit": "0cce5ac",
+  "split": "train_gate_v2",
+  "storage_bytes": 127776,
+  "warmup_1c": 5000000,
+  "sim_1c": 20000000,
+  "warmup_4c": 1000000,
+  "sim_4c": 4000000,
+  "fullbw_geomean_ratio": 1.0159155172775836,
+  "limitbw_geomean_ratio": 1.0007222108720855,
+  "mc_harmonic_speedup_ratio": 1.0269068569365845,
+  "mc_weighted_speedup_ratio": 1.0265881490532567,
+  "dpc4_3track_geomean": 1.014457978684763,
+  "current_3track": 1.0092,
+  "decision": "PROMOTE"
+}
