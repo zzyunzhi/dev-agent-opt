@@ -94,8 +94,13 @@ def main():
     ap.add_argument("--fullbw-bin", required=True)
     ap.add_argument("--limitbw-bin", required=True)
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--warmup", type=int, default=2_000_000)
-    ap.add_argument("--sim", type=int, default=6_000_000)
+    ap.add_argument("--warmup", type=int, default=500_000)
+    ap.add_argument("--sim", type=int, default=2_000_000)
+    ap.add_argument("--long-warmup", type=int, default=5_000_000,
+                    help="Longer warmup for key gtrace_v2/irregular-Graph train_mine traces")
+    ap.add_argument("--long-sim", type=int, default=20_000_000,
+                    help="Longer sim for key gtrace_v2/irregular-Graph train_mine traces")
+    ap.add_argument("--max-long-traces", type=int, default=4)
     ap.add_argument("--workers", type=int, default=5)
     ap.add_argument("--events-per-batch", type=int, default=8)
     args = ap.parse_args()
@@ -106,7 +111,21 @@ def main():
     tmp_dir = Path(f"/tmp/agentopt_probe_{args.level}")
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    jobs = [(tr, Path(args.fullbw_bin), Path(args.limitbw_bin), args.level, args.warmup, args.sim, tmp_dir) for tr in traces]
+    # Pick up to max_long_traces key gtrace_v2 + irregular Graph traces for 5M+20M long-horizon probing
+    long_ids = set()
+    gtrace_trs = [t for t in traces if t["family"].startswith("gtrace_v2")]
+    graph_trs = [t for t in traces if t["family"].startswith("Graph")]
+    for t in gtrace_trs[:2] + graph_trs[:2] + gtrace_trs[2:]:
+        if len(long_ids) >= args.max_long_traces:
+            break
+        long_ids.add(t["id"])
+
+    jobs = []
+    for tr in traces:
+        w = args.long_warmup if tr["id"] in long_ids else args.warmup
+        s = args.long_sim if tr["id"] in long_ids else args.sim
+        jobs.append((tr, Path(args.fullbw_bin), Path(args.limitbw_bin), args.level, w, s, tmp_dir))
+    print(f"Probing {len(traces)} {args.level.upper()} train_mine traces ({len(long_ids)} at {args.long_warmup//1000}K+{args.long_sim//1000}K: {sorted(long_ids)})...", flush=True)
     all_events = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
         for tid, f_ipc, l_ipc, evs in ex.map(run_trace_probe, jobs):
