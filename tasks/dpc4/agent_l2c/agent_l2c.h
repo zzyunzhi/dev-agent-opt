@@ -12,6 +12,7 @@
 #include "residual_probe.hpp"
 #include "specialists/s0_next_line.hpp"
 #include "specialists/s1_ip_stride.hpp"
+#include "specialists/s3_page_bop_spatial.hpp"
 #include "specialists/tuning_bw_timeliness.hpp"
 #include "types.hpp"
 
@@ -236,14 +237,19 @@ public:
                   "tuning_bw_timeliness addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 = 20,560 bytes (~20.1 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 30,784 = 51,344 bytes (~50.1 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
         agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
-        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES;
+        agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
+        agent_l2c_ns::PageBopSpatialSpecialist::STORAGE_BYTES;
 
+    static_assert(agent_l2c_ns::PageBopSpatialSpecialist::STORAGE_BYTES <= 31 * 1024,
+                  "PageBopSpatialSpecialist exceeds 31 KB addition cap!");
+    static_assert(HW_STORAGE_BYTES == 51344,
+                  "agent_l2c HW_STORAGE_BYTES mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
 
@@ -268,6 +274,7 @@ private:
     agent_l2c_ns::BwCongestionMonitor bw_mon_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
+    agent_l2c_ns::PageBopSpatialSpecialist s3_page_bop_spatial_{};
 
     // Out-of-band diagnostic probe (null during train_gate & held_out_test!)
     std::unique_ptr<agent_l2c_ns::ResidualProbe> probe_;

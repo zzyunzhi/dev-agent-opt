@@ -45,6 +45,7 @@ void agent_l2c::prefetcher_initialize() {
     bw_mon_.reset();
     s0_next_line_.reset();
     s1_ip_stride_.reset();
+    s3_page_bop_spatial_.reset();
 
     if (const char* out = std::getenv("AGENTOPT_RESIDUAL_OUT")) {
         if (out[0] != '\0') {
@@ -127,6 +128,67 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         s0_next_line_.propose(ev, 0, proposals, nl_la, pc_throttled);
     }
 
+    // Specialist 3: Intra-4KB-Page Bidirectional BOP & Dual-Bitmask Spatial Footprint (SPHT)
+    size_t s3_spht_emitted = 0;
+    if (knobs_.enable_mask & (1u << agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID)) {
+        const uint8_t s3_spht_bkt = static_cast<uint8_t>(((ev.ip == 0) ? 4u : 0u) | 2u | (bw_hi ? 1u : 0u));
+        const uint16_t s3_spht_samples =
+            credit_.sample_count(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, s3_spht_bkt, bw_hi);
+        double s3_spht_prec =
+            credit_.precision(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, s3_spht_bkt, bw_hi);
+        if (s3_spht_samples < 12u) {
+            const uint8_t lo_bkt = static_cast<uint8_t>(s3_spht_bkt & ~1u);
+            if (bw_hi && credit_.sample_count(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, lo_bkt, false) >= 12u) {
+                s3_spht_prec = credit_.precision(agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, lo_bkt, false);
+            } else {
+                s3_spht_prec = 0.45;
+            }
+        }
+
+        std::array<agent_l2c_ns::PageBopSpatialSpecialist::Candidate, 8> s3_cands{};
+        const size_t n_s3 = s3_page_bop_spatial_.operate(cl_addr, ev.ip, bw_hi, s3_spht_prec, s3_cands);
+        size_t bop_seen = 0;
+        for (size_t i = 0; i < n_s3; ++i) {
+            const auto& c = s3_cands[i];
+            // STRICT 4KB physical page boundary guard
+            if (c.pf_cl_addr == 0 || (c.pf_cl_addr >> 6) != ev.page) continue;
+
+            const bool is_spht = (c.bucket_id & 2u) != 0u;
+            uint8_t prio = 120u;
+            if (is_spht) {
+                prio = c.fill_l2 ? 165u : 130u;
+                ++s3_spht_emitted;
+            } else {
+                prio = (bop_seen == 0u) ? 145u : 120u;
+                ++bop_seen;
+            }
+
+            // If s0 proposed the same line but s0 has poor precision while s3 is accurate,
+            // allow s3 to claim the proposal so s0's low accuracy does not drop it.
+            bool replaced_weak_s0 = false;
+            for (size_t j = 0; j < proposals.count; ++j) {
+                auto& existing = proposals.items[j];
+                if (existing.pf_cl_addr == c.pf_cl_addr && existing.specialist_id == 0u) {
+                    const double s0_prec = credit_.precision(0u, existing.bucket_id, bw_hi);
+                    const double s3_prec = credit_.precision(
+                        agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID, c.bucket_id, bw_hi);
+                    if (s0_prec < 0.25 && s3_prec >= 0.45) {
+                        existing.specialist_id = agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID;
+                        existing.bucket_id = c.bucket_id;
+                        existing.fill_l2 = c.fill_l2;
+                        existing.priority = prio;
+                        replaced_weak_s0 = true;
+                    }
+                    break;
+                }
+            }
+            if (!replaced_weak_s0) {
+                proposals.push(c.pf_cl_addr, agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID,
+                               c.bucket_id, c.fill_l2, prio);
+            }
+        }
+    }
+
     if (proposals.count == 0) return metadata_in;
 
     // 5. Rank proposals by empirical Jeffreys precision * priority
@@ -151,6 +213,10 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     } else if (bw_pressure >= 2u || bw >= knobs_.mid_bw_thresh) {
         max_deg = knobs_.max_degree_mid_bw;
     }
+    // Allow SPHT new-page spatial burst (once per new 4KB page) up to 6 lines on unloaded FullBW
+    if (s3_spht_emitted > 0 && bw_pressure == 0u && bw < knobs_.mid_bw_thresh) {
+        max_deg = std::max<uint8_t>(max_deg, 6u);
+    }
 
     const uint16_t pc_sig = agent_l2c_ns::PcThrottleFilter::encode_pc_sig(ev.ip);
     uint8_t issued = 0;
@@ -158,12 +224,27 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         const auto& r = order[i];
         const auto& p = proposals.items[r.idx];
 
+        // STRICT 4KB physical page invariant enforcement
+        if ((p.pf_cl_addr >> 6) != ev.page) continue;
+
         // Avoid re-issuing lines already tracked in-flight/resident in CreditTracker
         if (credit_.is_inflight(p.pf_cl_addr)) continue;
 
-        const auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
-            r.prec, p.specialist_id, p.bucket_id, bw_pressure, pc_noisy,
+        const bool eff_pc_noisy = (p.specialist_id <= 1u) ? pc_noisy : false;
+        auto action = agent_l2c_ns::BwTimelinessController::decide_issue_action(
+            r.prec, p.specialist_id, p.bucket_id, bw_pressure, eff_pc_noisy,
             ev.is_prefetch_trigger, p.fill_l2, mshr_occ, knobs_.mshr_fill_l2_cap, bw_mon_);
+
+        // Cold-start probe for specialist 3 under saturated BW: let untested buckets
+        // issue 1-in-4 probes to LLC so CreditTracker can measure their true accuracy.
+        if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop &&
+            p.specialist_id == agent_l2c_ns::PageBopSpatialSpecialist::SPEC_ID &&
+            bw_pressure >= 3u &&
+            credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 10u) {
+            if ((bw_mon_.next_probe_ctr() & 3u) == 0u) {
+                action = agent_l2c_ns::BwTimelinessController::IssueAction::FillLLC;
+            }
+        }
         if (action == agent_l2c_ns::BwTimelinessController::IssueAction::Drop) continue;
 
         const bool fill_l2 =
@@ -213,6 +294,7 @@ void agent_l2c::prefetcher_final_stats() {
             agent_l2c_ns::NextLineSpecialist::NAME,
             agent_l2c_ns::IpStrideSpecialist::NAME,
             agent_l2c_ns::BwTimelinessController::NAME,
+            agent_l2c_ns::PageBopSpatialSpecialist::NAME,
         });
     }
 }
