@@ -35,6 +35,10 @@ MINER_MODEL = str(args.get("miner_model", "flash_lite"))
 REDUCER_MODEL = str(args.get("reducer_model", "inherit"))
 CODER_MODEL = str(args.get("coder_model", "inherit"))
 
+GATE_SPLIT = str(args.get("gate_split", "train_gate"))
+GATE_MANIFEST = Path(args.get("gate_manifest", str(MANIFEST)))
+GATE_WARMUP = int(args.get("gate_warmup", WARMUP))
+GATE_SIM = int(args.get("gate_sim", SIM))
 CLI = REPO / "build" / "agentopt_cli"
 MANIFEST = Path(args.get("manifest", str(REPO / "data" / "dpc4_splits.tsv")))
 BUILD_SH = REPO / "scripts" / "build_dpc4_candidate.sh"
@@ -362,8 +366,8 @@ for cr in coder_results:
 
     # Blind Train-Gate evaluation!
     gate_cmd = [
-        str(CLI), "eval", "--task", "dpc4", "--manifest", str(MANIFEST),
-        "--split", "train_gate", "--candidate-id", tag,
+        str(CLI), "eval", "--task", "dpc4", "--manifest", str(GATE_MANIFEST),
+        "--split", GATE_SPLIT, "--candidate-id", tag,
         "--artifact", cr["fullbw_binary"],
         "--branch", branch, "--commit", cr["commit"],
         "--threads", str(THREADS),
@@ -373,7 +377,7 @@ for cr in coder_results:
         "--ledger", str(LEDGER), "--scoreboard", str(SCOREBOARD),
         "--param", f"limitbw_binary={cr['limitbw_binary']}",
         "--param", f"storage_l2c_bytes={cr['storage_bytes']}",
-        "--opt", f"warmup={WARMUP}", "--opt", f"sim={SIM}",
+        "--opt", f"warmup={GATE_WARMUP}", "--opt", f"sim={GATE_SIM}",
     ]
     gate_proc = subprocess.run(gate_cmd, capture_output=True, text=True)
     gate_json = json.loads(gate_proc.stdout.strip().splitlines()[-1]) if gate_proc.returncode == 0 else {}

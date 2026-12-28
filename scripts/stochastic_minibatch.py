@@ -249,7 +249,7 @@ def main():
                                  prefer_families=SPEC_HIGH_MPKI_FAMILIES)
         selected += pick_diverse(by_suite["Graph"], args.n_graph, rng, max_size_mb=1200)
         selected += pick_diverse(by_suite["ai-ml"], args.n_aiml, rng, max_size_mb=1600)
-        selected += pick_diverse(by_suite["gtrace_v2"], args.n_gtrace, rng, max_size_mb=2200)
+        selected += pick_diverse(by_suite["gtrace_v2"], args.n_gtrace, rng, max_size_mb=3200)
 
         # Verify zero contamination against frozen prefixes
         for tr in selected:
