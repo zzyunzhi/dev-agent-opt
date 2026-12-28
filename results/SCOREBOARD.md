@@ -63,3 +63,5 @@
 | 2026-12-28T08:51:23Z | `dpc4_pythia_train_gate_v2_500k_2000k` | `main` | `train_mine` | 1.09047 | - | 41/41 | PASS | 1266.5 | **V2_BASELINE** | Official DPC-4 Pythia RL on train_gate_v2 (500K+2000K) |
 | 2026-12-28T09:14:44Z | `dpc4_pythia_train_gate_v2_500k_2000k` | `main` | `train_gate_v2` | 1.09353 | - | 16/16 | PASS | 1103.8 | **V2_BASELINE** | Official DPC-4 Pythia RL on train_gate_v2 (500K+2000K) |
 | 2026-12-28T09:33:08Z | `agent_r5_train_gate_v2_500k_2000k` | `exp/r5-composed` | `train_gate_v2` | 1.11464 | 1.019x (+1.93%) | 16/16 | PASS | 971.5 | **V2_GATE** | agent_r5 (126752B) on train_gate_v2 (500K+2000K) |
+| 2026-12-28T10:57:23Z | `dpc4_pythia_train_gate_v2_5000k_20000k` | `main` | `train_gate_v2` | 1.19420 | - | 16/16 | PASS | 1507.6 | **V2_BASELINE** | Official DPC-4 Pythia RL on train_gate_v2 (5000K+20000K) |
+| 2026-12-28T11:22:30Z | `agent_r5_train_gate_v2_5000k_20000k` | `exp/r5-composed` | `train_gate_v2` | 1.20018 | 1.005x (+0.50%) | 16/16 | PASS | 2003.1 | **V2_GATE** | agent_r5 (126752B) on train_gate_v2 (5000K+20000K) |

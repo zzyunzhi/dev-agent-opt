@@ -1,0 +1,10 @@
+{
+  "candidate": "agent_r5",
+  "split": "train_gate_v2",
+  "fullbw_geomean_ratio": 1.0109535881539573,
+  "limitbw_geomean_ratio": 0.9991050728332302,
+  "mc_harmonic_speedup_ratio": 1.0147393938783604,
+  "dpc4_3track_geomean": 1.0082439722538317,
+  "stage1_gate_v2_500k_2m": 1.11465,
+  "pythia_stage1_gate_v2_500k_2m": 1.09353
+}
