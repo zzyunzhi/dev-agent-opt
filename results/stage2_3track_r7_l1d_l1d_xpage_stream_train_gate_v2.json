@@ -1,0 +1,18 @@
+{
+  "candidate": "r7_l1d_l1d_xpage_stream",
+  "branch": "exp/r7-l1d-l1d_xpage_stream",
+  "commit": "f79a26d",
+  "split": "train_gate_v2",
+  "storage_bytes": 127776,
+  "warmup_1c": 5000000,
+  "sim_1c": 20000000,
+  "warmup_4c": 1000000,
+  "sim_4c": 4000000,
+  "fullbw_geomean_ratio": 1.0353179149037783,
+  "limitbw_geomean_ratio": 1.0142944230776647,
+  "mc_harmonic_speedup_ratio": 1.0406308455824076,
+  "mc_weighted_speedup_ratio": 1.0527643093860004,
+  "dpc4_3track_geomean": 1.0300180147274391,
+  "current_3track": 1.0145,
+  "decision": "PROMOTE"
+}
