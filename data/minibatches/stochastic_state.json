@@ -1,14 +1,17 @@
 {
   "used_remote_paths": [
+    "Graph/GAP/bc-0.trace.gz",
     "Graph/GAP/bc-3.trace.gz",
     "Graph/GAP/bc-5.trace.gz",
     "Graph/GAP/bfs-10.trace.gz",
+    "Graph/GAP/bfs-14.trace.gz",
     "Graph/GAP/bfs-3.trace.gz",
     "Graph/GAP/bfs-8.trace.gz",
     "Graph/GAP/cc-13.trace.gz",
     "Graph/GAP/cc-14.trace.gz",
     "Graph/GAP/cc-5.trace.gz",
     "Graph/GAP/pr-10.trace.gz",
+    "Graph/GAP/pr-14.trace.gz",
     "Graph/GAP/pr-3.trace.gz",
     "Graph/GAP/pr-5.trace.gz",
     "Graph/GAP/sssp-14.trace.gz",
@@ -26,6 +29,8 @@
     "SPEC17/605.mcf_s-472B.champsimtrace.xz",
     "SPEC17/605.mcf_s-484B.champsimtrace.xz",
     "SPEC17/605.mcf_s-994B.champsimtrace.xz",
+    "SPEC17/607.cactuBSSN_s-2421B.champsimtrace.xz",
+    "SPEC17/607.cactuBSSN_s-3477B.champsimtrace.xz",
     "SPEC17/607.cactuBSSN_s-4248B.champsimtrace.xz",
     "SPEC17/619.lbm_s-2676B.champsimtrace.xz",
     "SPEC17/619.lbm_s-2677B.champsimtrace.xz",
@@ -44,7 +49,9 @@
     "SPEC17/623.xalancbmk_s-592B.champsimtrace.xz",
     "SPEC17/623.xalancbmk_s-700B.champsimtrace.xz",
     "SPEC17/644.nab_s-12459B.champsimtrace.xz",
+    "SPEC17/644.nab_s-12521B.champsimtrace.xz",
     "SPEC17/644.nab_s-7928B.champsimtrace.xz",
+    "SPEC17/654.roms_s-1007B.champsimtrace.xz",
     "SPEC17/654.roms_s-1021B.champsimtrace.xz",
     "SPEC17/654.roms_s-1613B.champsimtrace.xz",
     "ai-ml/llama2.c-llama2_7b.12.champsimtrace.gz",
@@ -54,30 +61,37 @@
     "ai-ml/llama2.c-stories110M.3.champsimtrace.gz",
     "ai-ml/llama2.c-stories15M.1.champsimtrace.gz",
     "ai-ml/llama2.c-stories15M.3.champsimtrace.gz",
+    "ai-ml/llama2.c-stories42M.1.champsimtrace.gz",
     "ai-ml/llama2.c-stories42M.3.champsimtrace.gz",
     "ai-ml/rwkv_trace_5.champsimtrace.gz",
+    "ai-ml/stable-diffusion.cpp-sd-v1-4.ckpt.3.champsimtrace.gz",
     "ai-ml/stable-diffusion.cpp-sd-v1-4.ckpt.4.champsimtrace.gz",
     "ai-ml/stable-diffusion.cpp-v1-5-pruned-emaonly.1.champsimtrace.gz",
     "ai-ml/stable-diffusion.cpp-v1-5-pruned-emaonly.2.champsimtrace.gz",
     "ai-ml/stable-diffusion.cpp-v1-5-pruned-emaonly.4.champsimtrace.gz",
     "ai-ml/stable-diffusion.cpp-v2-1_768-nonema-pruned.1.champsimtrace.gz",
     "ai-ml/vit.cpp-base-ggml-model-f16.gguf.armadillo.1.champsimtrace.gz",
+    "ai-ml/vit.cpp-base-ggml-model-f16.gguf.armadillo.2.champsimtrace.gz",
     "gtrace_v2/arizona/arizona_0000.champsim.gz",
     "gtrace_v2/arizona/arizona_0001.champsim.gz",
     "gtrace_v2/arizona/arizona_0003.champsim.gz",
     "gtrace_v2/arizona/arizona_0005.champsim.gz",
     "gtrace_v2/charlie/charlie_0001.champsim.gz",
+    "gtrace_v2/charlie/charlie_0005.champsim.gz",
     "gtrace_v2/charlie/charlie_0011.champsim.gz",
     "gtrace_v2/charlie/charlie_0014.champsim.gz",
     "gtrace_v2/charlie/charlie_0015.champsim.gz",
     "gtrace_v2/charlie/charlie_0019.champsim.gz",
+    "gtrace_v2/merced/merced_0022.champsim.gz",
     "gtrace_v2/merced/merced_0031.champsim.gz",
     "gtrace_v2/merced/merced_0059.champsim.gz",
     "gtrace_v2/merced/merced_0061.champsim.gz",
     "gtrace_v2/merced/merced_0068.champsim.gz",
     "gtrace_v2/merced/merced_0069.champsim.gz",
+    "gtrace_v2/merced/merced_0072.champsim.gz",
     "gtrace_v2/yankee/yankee_0010.champsim.gz",
     "gtrace_v2/yankee/yankee_0057.champsim.gz",
+    "gtrace_v2/yankee/yankee_0079.champsim.gz",
     "gtrace_v2/yankee/yankee_0081.champsim.gz"
   ],
   "rounds": {
@@ -649,6 +663,120 @@
         "remote_path": "gtrace_v2/merced/merced_0068.champsim.gz",
         "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/gtrace_v2/merced/merced_0068.champsim.gz",
         "size_bytes": 2258491428
+      }
+    ],
+    "r8": [
+      {
+        "id": "SPEC17_607_cactuBSSN_s_2421B",
+        "suite": "SPEC17",
+        "family": "SPEC17/607.cactuBSSN_s",
+        "remote_path": "SPEC17/607.cactuBSSN_s-2421B.champsimtrace.xz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/SPEC17/607.cactuBSSN_s-2421B.champsimtrace.xz",
+        "size_bytes": 257158316
+      },
+      {
+        "id": "SPEC17_654_roms_s_1007B",
+        "suite": "SPEC17",
+        "family": "SPEC17/654.roms_s",
+        "remote_path": "SPEC17/654.roms_s-1007B.champsimtrace.xz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/SPEC17/654.roms_s-1007B.champsimtrace.xz",
+        "size_bytes": 280236320
+      },
+      {
+        "id": "SPEC17_644_nab_s_12521B",
+        "suite": "SPEC17",
+        "family": "SPEC17/644.nab_s",
+        "remote_path": "SPEC17/644.nab_s-12521B.champsimtrace.xz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/SPEC17/644.nab_s-12521B.champsimtrace.xz",
+        "size_bytes": 135574004
+      },
+      {
+        "id": "SPEC17_607_cactuBSSN_s_3477B",
+        "suite": "SPEC17",
+        "family": "SPEC17/607.cactuBSSN_s",
+        "remote_path": "SPEC17/607.cactuBSSN_s-3477B.champsimtrace.xz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/SPEC17/607.cactuBSSN_s-3477B.champsimtrace.xz",
+        "size_bytes": 228207588
+      },
+      {
+        "id": "Graph_GAP_pr_14",
+        "suite": "Graph",
+        "family": "Graph/GAP/pr",
+        "remote_path": "Graph/GAP/pr-14.trace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/Graph/GAP/pr-14.trace.gz",
+        "size_bytes": 738407135
+      },
+      {
+        "id": "Graph_GAP_bfs_14",
+        "suite": "Graph",
+        "family": "Graph/GAP/bfs",
+        "remote_path": "Graph/GAP/bfs-14.trace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/Graph/GAP/bfs-14.trace.gz",
+        "size_bytes": 549408980
+      },
+      {
+        "id": "Graph_GAP_bc_0",
+        "suite": "Graph",
+        "family": "Graph/GAP/bc",
+        "remote_path": "Graph/GAP/bc-0.trace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/Graph/GAP/bc-0.trace.gz",
+        "size_bytes": 588387863
+      },
+      {
+        "id": "ai_ml_llama2_c_stories42M_1",
+        "suite": "ai-ml",
+        "family": "ai-ml/stories42M",
+        "remote_path": "ai-ml/llama2.c-stories42M.1.champsimtrace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/ai-ml/llama2.c-stories42M.1.champsimtrace.gz",
+        "size_bytes": 1095726887
+      },
+      {
+        "id": "ai_ml_stable_diffusion_cpp_sd_v1_4_ckpt_3",
+        "suite": "ai-ml",
+        "family": "ai-ml/sd_sd-v1-4",
+        "remote_path": "ai-ml/stable-diffusion.cpp-sd-v1-4.ckpt.3.champsimtrace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/ai-ml/stable-diffusion.cpp-sd-v1-4.ckpt.3.champsimtrace.gz",
+        "size_bytes": 1022014386
+      },
+      {
+        "id": "ai_ml_vit_cpp_base_ggml_model_f16_gguf_a_cb9351",
+        "suite": "ai-ml",
+        "family": "ai-ml/vit",
+        "remote_path": "ai-ml/vit.cpp-base-ggml-model-f16.gguf.armadillo.2.champsimtrace.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/ai-ml/vit.cpp-base-ggml-model-f16.gguf.armadillo.2.champsimtrace.gz",
+        "size_bytes": 1367442478
+      },
+      {
+        "id": "gtrace_v2_merced_merced_0022",
+        "suite": "gtrace_v2",
+        "family": "gtrace_v2/merced",
+        "remote_path": "gtrace_v2/merced/merced_0022.champsim.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/gtrace_v2/merced/merced_0022.champsim.gz",
+        "size_bytes": 2247859403
+      },
+      {
+        "id": "gtrace_v2_charlie_charlie_0005",
+        "suite": "gtrace_v2",
+        "family": "gtrace_v2/charlie",
+        "remote_path": "gtrace_v2/charlie/charlie_0005.champsim.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/gtrace_v2/charlie/charlie_0005.champsim.gz",
+        "size_bytes": 1675651117
+      },
+      {
+        "id": "gtrace_v2_yankee_yankee_0079",
+        "suite": "gtrace_v2",
+        "family": "gtrace_v2/yankee",
+        "remote_path": "gtrace_v2/yankee/yankee_0079.champsim.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/gtrace_v2/yankee/yankee_0079.champsim.gz",
+        "size_bytes": 2331461052
+      },
+      {
+        "id": "gtrace_v2_merced_merced_0072",
+        "suite": "gtrace_v2",
+        "family": "gtrace_v2/merced",
+        "remote_path": "gtrace_v2/merced/merced_0072.champsim.gz",
+        "local_path": "/Users/yzzhang/dev/dev-agent-opt/data/traces/gtrace_v2/merced/merced_0072.champsim.gz",
+        "size_bytes": 2201956795
       }
     ]
   }
