@@ -12,6 +12,8 @@
 #include "residual_probe.hpp"
 #include "specialists/s0_next_line.hpp"
 #include "specialists/s1_ip_stride.hpp"
+#include "specialists/s2_page_delta_sig.hpp"
+#include "specialists/s3_page_bop_spatial.hpp"
 #include "specialists/tuning_adaptive_lookahead.hpp"
 #include "specialists/tuning_bw_timeliness.hpp"
 #include "types.hpp"
@@ -238,16 +240,18 @@ public:
                   "tuning_bw_timeliness addition exceeds 6 KB cap!");
 
     // Compile-time enforced DPC-4 128 KB L2C hardware budget!
-    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 4,160 = 24,720 bytes (~24.1 KB)
+    // Total = 4,096 + 16 + 12,288 + 4,096 + 64 + 4,160 + 32,768 + 30,784 = 88,272 bytes (86.2 KB)
     static constexpr size_t HW_STORAGE_BYTES =
         CreditTracker::STORAGE_BYTES +
         agent_l2c_ns::NextLineSpecialist::STORAGE_BYTES +
         agent_l2c_ns::IpStrideSpecialist::STORAGE_BYTES +
         agent_l2c_ns::PcThrottleFilter::STORAGE_BYTES +
         agent_l2c_ns::BwCongestionMonitor::STORAGE_BYTES +
-        agent_l2c_ns::AdaptiveLookaheadController::STORAGE_BYTES;
+        agent_l2c_ns::AdaptiveLookaheadController::STORAGE_BYTES +
+        agent_l2c_ns::PageDeltaSigSpecialist::STORAGE_BYTES +
+        agent_l2c_ns::PageBopSpatialSpecialist::STORAGE_BYTES;
 
-    static_assert(HW_STORAGE_BYTES == 24720,
+    static_assert(HW_STORAGE_BYTES == 88272,
                   "agent_l2c hardware state accounting mismatch!");
     static_assert(HW_STORAGE_BYTES <= agent_l2c_ns::DPC4_L2C_BUDGET_BYTES,
                   "agent_l2c hardware state exceeds official DPC-4 128 KB L2C budget!");
@@ -274,6 +278,8 @@ private:
     agent_l2c_ns::AdaptiveLookaheadController lookahead_ctrl_{};
     agent_l2c_ns::NextLineSpecialist s0_next_line_{};
     agent_l2c_ns::IpStrideSpecialist s1_ip_stride_{};
+    agent_l2c_ns::PageDeltaSigSpecialist s2_page_delta_sig_{};
+    agent_l2c_ns::PageBopSpatialSpecialist s3_page_bop_spatial_{};
 
     // Out-of-band diagnostic probe (null during train_gate & held_out_test!)
     std::unique_ptr<agent_l2c_ns::ResidualProbe> probe_;
