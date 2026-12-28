@@ -47,6 +47,7 @@ void agent_l2c::prefetcher_initialize() {
     s1_ip_stride_.reset();
     s2_page_delta_sig_.reset();
     s3_page_bop_spatial_.reset();
+    s4_pc_multidelta_cycle_.reset();
     s5_page_footprint_velocity_.reset();
 
     if (const char* out = std::getenv("AGENTOPT_RESIDUAL_OUT")) {
@@ -170,6 +171,11 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             ev, bw_pressure, bw_hi, bw_mon_.avg_fill_lat(), vel_prec, sfpt_prec, spatial_proposals);
     }
 
+    size_t s4_hiconf_emitted = 0;
+    if (knobs_.enable_mask & (1u << agent_l2c_ns::PcMultiDeltaCycleSpecialist::SPEC_ID)) {
+        s4_hiconf_emitted = s4_pc_multidelta_cycle_.operate(ev, bw_pressure, bw_hi, spatial_proposals);
+    }
+
     const bool pc_throttled = pc_filter_.is_throttled(ev.ip);
     const bool pc_noisy = pc_filter_.is_noisy(ev.ip);
     const uint16_t pc_sig = agent_l2c_ns::PcThrottleFilter::encode_pc_sig(ev.ip);
@@ -270,7 +276,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
-    // 4. Specialists 2 (PageDeltaSig) & 3 (PageBopSpatial): unified credit-ranked arbitration
+    // 4. Specialists 2 (PageDeltaSig), 3 (PageBopSpatial), 4 (PcMultiDeltaCycle) & 5 (PageFootprintVelocity): unified credit-ranked arbitration
     if (spatial_proposals.count > 0) {
         struct Ranked {
             size_t idx;
@@ -286,6 +292,17 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                 (p.bucket_id & 1u) != 0u &&
                 credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
                 dec_prec = std::max(prec, 0.52);
+            } else if (p.specialist_id == agent_l2c_ns::PcMultiDeltaCycleSpecialist::SPEC_ID &&
+                       credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 8u) {
+                if (bw_hi && credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 8u) {
+                    dec_prec = credit_.precision(p.specialist_id, p.bucket_id, false);
+                } else if (p.bucket_id == 3u || p.bucket_id == 5u || p.bucket_id == 7u) {
+                    dec_prec = std::max(prec, 0.55);
+                } else if (p.bucket_id == 2u || p.bucket_id == 4u || p.bucket_id == 6u) {
+                    dec_prec = std::max(prec, 0.45);
+                } else {
+                    dec_prec = std::max(prec, 0.42);
+                }
             } else if (p.specialist_id == agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID &&
                        credit_.sample_count(p.specialist_id, p.bucket_id, bw_hi) < 12u) {
                 if (bw_hi && credit_.sample_count(p.specialist_id, p.bucket_id, false) >= 12u) {
@@ -308,11 +325,14 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         if (s3_spht_emitted > 0 && bw_pressure == 0u && bw < knobs_.mid_bw_thresh) {
             max_spatial = std::max<uint8_t>(max_spatial, 6u);
         }
-        if (s5_hiconf_emitted > 0 && bw_pressure <= 1u) {
+        if ((s4_hiconf_emitted > 0 || s5_hiconf_emitted > 0) && bw_pressure <= 1u) {
             max_spatial = std::max<uint8_t>(max_spatial, 6u);
         }
         if (ip_stride_matched) {
-            if (s5_hiconf_emitted > 0) {
+            if (s4_hiconf_emitted > 0) {
+                max_spatial = (bw_pressure >= 2u) ? std::min<uint8_t>(max_spatial, 2u)
+                                                  : std::min<uint8_t>(max_spatial, 4u);
+            } else if (s5_hiconf_emitted > 0) {
                 max_spatial = (bw_pressure >= 2u) ? std::min<uint8_t>(max_spatial, 1u)
                                                   : std::min<uint8_t>(max_spatial, 4u);
             } else {
@@ -463,6 +483,9 @@ uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
     bw_mon_.on_fill(measured_lat);
     lookahead_ctrl_.observe_fill_latency(measured_lat);
     credit_.on_evict_l2(evicted_cl, pc_filter_);
+    if (knobs_.enable_mask & (1u << agent_l2c_ns::PcMultiDeltaCycleSpecialist::SPEC_ID)) {
+        s4_pc_multidelta_cycle_.on_evict_l2(evicted_cl);
+    }
     if (knobs_.enable_mask & (1u << agent_l2c_ns::PageFootprintVelocitySpecialist::SPEC_ID)) {
         s5_page_footprint_velocity_.on_evict_l2(evicted_cl);
     }
@@ -485,7 +508,7 @@ void agent_l2c::prefetcher_final_stats() {
             agent_l2c_ns::IpStrideSpecialist::NAME,
             agent_l2c_ns::PageDeltaSigSpecialist::NAME,
             agent_l2c_ns::PageBopSpatialSpecialist::NAME,
-            "reserved_s4",
+            agent_l2c_ns::PcMultiDeltaCycleSpecialist::NAME,
             agent_l2c_ns::PageFootprintVelocitySpecialist::NAME,
         });
     }

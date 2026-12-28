@@ -7,7 +7,7 @@
 namespace agent_l2c_ns {
 
 static constexpr size_t DPC4_L2C_BUDGET_BYTES = 131072;  // Official DPC-4 L2C cap: 128 KB
-static constexpr size_t MAX_PROPOSALS = 24;
+static constexpr size_t MAX_PROPOSALS = 32;
 
 struct AccessEvent {
     uint64_t addr = 0;         // byte address
