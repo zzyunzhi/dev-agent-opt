@@ -6,10 +6,14 @@
 #include <fstream>
 #include <future>
 #include <regex>
+#include <spawn.h>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <sys/wait.h>
 #include <vector>
+
+extern char** environ;
 
 #include "agentopt/task.hpp"
 #include "agentopt/types.hpp"
@@ -96,6 +100,20 @@ struct SingleRunMetrics {
     std::string err;
 };
 
+// Lock-free parallel shell execution (avoids macOS libsystem_c's global mutex inside std::system()).
+int spawn_shell_command(const std::string& cmd_str) {
+    pid_t pid = -1;
+    std::string sh = "/bin/sh";
+    std::string flag = "-c";
+    std::string cmd = cmd_str;
+    char* argv[] = {sh.data(), flag.data(), cmd.data(), nullptr};
+    const int spawn_rc = posix_spawn(&pid, "/bin/sh", nullptr, nullptr, argv, environ);
+    if (spawn_rc != 0) return -1;
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
 SingleRunMetrics run_champsim_once(const std::string& binary,
                                    const std::string& trace_path,
                                    const std::string& warmup,
@@ -123,7 +141,7 @@ SingleRunMetrics run_champsim_once(const std::string& binary,
         << " " << trace_path
         << " > " << log_path << " 2>&1";
 
-    const int rc = std::system(cmd.str().c_str());
+    const int rc = spawn_shell_command(cmd.str());
     if (rc != 0 || !std::filesystem::exists(json_path)) {
         m.err = "ChampSim exited with code " + std::to_string(rc) + " (see " + log_path + ")";
         return m;
