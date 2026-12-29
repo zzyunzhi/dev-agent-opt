@@ -1,0 +1,331 @@
+{
+  "timestamp_utc": "2026-12-29T05:35:25Z",
+  "candidate_id": "dpc4_pythia_held_out_test_v2_5000k_20000k",
+  "task": "dpc4",
+  "git_branch": "main",
+  "git_commit": "dpc4",
+  "split": "held_out_test_v2",
+  "aggregate_score": 0.912868,
+  "higher_is_better": true,
+  "aggregation": "geomean",
+  "num_ok": 16,
+  "num_examples": 16,
+  "constraints_ok": true,
+  "runtime_sec": 1411.16,
+  "decision": "V2_BASELINE",
+  "notes": "Official DPC-4 Pythia RL on held_out_test_v2 (5000K+20000K)",
+  "family_scores": {
+    "Graph/Ligra/Components-Shortcut": 1.126704,
+    "Graph/Ligra/MIS": 0.882696,
+    "Graph/Ligra/PageRankDelta": 1.425111,
+    "Graph/Ligra/Radii": 0.183504,
+    "SPEC17/625.x264": 3.378001,
+    "SPEC17/628.pop2": 2.85549,
+    "SPEC17/631.deepsjeng": 1.594584,
+    "SPEC17/641.leela": 1.539328,
+    "SPEC17/648.exchange2": 2.987646,
+    "ai-ml/biogpt": 0.335626,
+    "ai-ml/whisper": 2.213454,
+    "gtrace_v2/delta": 0.758159,
+    "gtrace_v2/sierra.a.4": 0.28934,
+    "gtrace_v2/sierra.a.6": 0.421102,
+    "gtrace_v2/tango": 0.429181
+  },
+  "mean_metrics": {
+    "fullbw_ipc": 1.470772,
+    "l1d_pf_accuracy": 0.715137,
+    "l2c_mpki": 10.283761,
+    "l2c_pf_accuracy": 0.672186,
+    "l2c_pf_late_rate": 0.0,
+    "limitbw_ipc": 1.179828,
+    "llc_mpki": 5.797221
+  },
+  "constraints": [
+    {
+      "name": "L1D_storage_bytes",
+      "passed": true,
+      "actual": 0.0,
+      "limit": 32768.0,
+      "detail": "not specified (baseline/default)"
+    },
+    {
+      "name": "L2C_storage_bytes",
+      "passed": true,
+      "actual": 26214.0,
+      "limit": 131072.0,
+      "detail": "within DPC4 hardware cap"
+    },
+    {
+      "name": "LLC_storage_bytes",
+      "passed": true,
+      "actual": 0.0,
+      "limit": 262144.0,
+      "detail": "not specified (baseline/default)"
+    },
+    {
+      "name": "binary_exists",
+      "passed": true,
+      "actual": 1.0,
+      "limit": 1.0,
+      "detail": "/Users/yzzhang/dev/dev-agent-opt/third_party/champsim/bin/1C.fullBW.baseline"
+    }
+  ],
+  "per_example": [
+    {
+      "id": "spec_x264_20B",
+      "family": "SPEC17/625.x264",
+      "ok": true,
+      "score": 3.378001,
+      "runtime_sec": 96.69,
+      "metrics": {
+        "fullbw_ipc": 3.52365,
+        "l1d_pf_accuracy": 0.694181,
+        "l2c_mpki": 0.21765,
+        "l2c_pf_accuracy": 0.924525,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 3.238372,
+        "llc_mpki": 0.21255
+      }
+    },
+    {
+      "id": "spec_pop2_17B",
+      "family": "SPEC17/628.pop2",
+      "ok": true,
+      "score": 2.85549,
+      "runtime_sec": 120.84,
+      "metrics": {
+        "fullbw_ipc": 3.078307,
+        "l1d_pf_accuracy": 0.909355,
+        "l2c_mpki": 0.2473,
+        "l2c_pf_accuracy": 0.928779,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 2.648801,
+        "llc_mpki": 0.09805
+      }
+    },
+    {
+      "id": "spec_deepsjeng_928B",
+      "family": "SPEC17/631.deepsjeng",
+      "ok": true,
+      "score": 1.594584,
+      "runtime_sec": 148.84,
+      "metrics": {
+        "fullbw_ipc": 1.616711,
+        "l1d_pf_accuracy": 0.319151,
+        "l2c_mpki": 0.2716,
+        "l2c_pf_accuracy": 0.947514,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 1.57276,
+        "llc_mpki": 0.2711
+      }
+    },
+    {
+      "id": "spec_leela_334B",
+      "family": "SPEC17/641.leela",
+      "ok": true,
+      "score": 1.539328,
+      "runtime_sec": 128.89,
+      "metrics": {
+        "fullbw_ipc": 1.541436,
+        "l1d_pf_accuracy": 0.624158,
+        "l2c_mpki": 0.0175,
+        "l2c_pf_accuracy": 1.0,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 1.537224,
+        "llc_mpki": 0.0165
+      }
+    },
+    {
+      "id": "spec_exchange2_1699B",
+      "family": "SPEC17/648.exchange2",
+      "ok": true,
+      "score": 2.987646,
+      "runtime_sec": 91.44,
+      "metrics": {
+        "fullbw_ipc": 2.9877,
+        "l1d_pf_accuracy": 1.0,
+        "l2c_mpki": 0.0,
+        "l2c_pf_accuracy": 1.0,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 2.987592,
+        "llc_mpki": 0.0
+      }
+    },
+    {
+      "id": "graph_ligra_compshort",
+      "family": "Graph/Ligra/Components-Shortcut",
+      "ok": true,
+      "score": 1.126704,
+      "runtime_sec": 352.11,
+      "metrics": {
+        "fullbw_ipc": 1.727434,
+        "l1d_pf_accuracy": 0.946359,
+        "l2c_mpki": 1.42015,
+        "l2c_pf_accuracy": 0.756058,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.734884,
+        "llc_mpki": 0.33135
+      }
+    },
+    {
+      "id": "graph_ligra_mis",
+      "family": "Graph/Ligra/MIS",
+      "ok": true,
+      "score": 0.882696,
+      "runtime_sec": 416.0,
+      "metrics": {
+        "fullbw_ipc": 1.495879,
+        "l1d_pf_accuracy": 0.999976,
+        "l2c_mpki": 0.2701,
+        "l2c_pf_accuracy": 0.668659,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.520865,
+        "llc_mpki": 0.1993
+      }
+    },
+    {
+      "id": "graph_ligra_prd",
+      "family": "Graph/Ligra/PageRankDelta",
+      "ok": true,
+      "score": 1.425111,
+      "runtime_sec": 185.61,
+      "metrics": {
+        "fullbw_ipc": 1.435984,
+        "l1d_pf_accuracy": 1.0,
+        "l2c_mpki": 0.0464,
+        "l2c_pf_accuracy": 0.981522,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 1.414319,
+        "llc_mpki": 0.0464
+      }
+    },
+    {
+      "id": "graph_ligra_radii",
+      "family": "Graph/Ligra/Radii",
+      "ok": true,
+      "score": 0.183504,
+      "runtime_sec": 800.82,
+      "metrics": {
+        "fullbw_ipc": 0.22728,
+        "l1d_pf_accuracy": 0.442975,
+        "l2c_mpki": 30.442145,
+        "l2c_pf_accuracy": 0.242064,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.14816,
+        "llc_mpki": 28.705696
+      }
+    },
+    {
+      "id": "gtrace_delta_0001",
+      "family": "gtrace_v2/delta",
+      "ok": true,
+      "score": 0.758159,
+      "runtime_sec": 351.31,
+      "metrics": {
+        "fullbw_ipc": 0.932235,
+        "l1d_pf_accuracy": 0.904594,
+        "l2c_mpki": 4.194949,
+        "l2c_pf_accuracy": 0.208438,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.616587,
+        "llc_mpki": 2.901199
+      }
+    },
+    {
+      "id": "gtrace_sierra_a4_0009",
+      "family": "gtrace_v2/sierra.a.4",
+      "ok": true,
+      "score": 0.28934,
+      "runtime_sec": 443.88,
+      "metrics": {
+        "fullbw_ipc": 0.321055,
+        "l1d_pf_accuracy": 0.332163,
+        "l2c_mpki": 13.5295,
+        "l2c_pf_accuracy": 0.222272,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.260758,
+        "llc_mpki": 11.683
+      }
+    },
+    {
+      "id": "gtrace_sierra_a6_0010",
+      "family": "gtrace_v2/sierra.a.6",
+      "ok": true,
+      "score": 0.421102,
+      "runtime_sec": 568.05,
+      "metrics": {
+        "fullbw_ipc": 0.477748,
+        "l1d_pf_accuracy": 0.597208,
+        "l2c_mpki": 7.057699,
+        "l2c_pf_accuracy": 0.580191,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.371173,
+        "llc_mpki": 6.812549
+      }
+    },
+    {
+      "id": "gtrace_tango_0010",
+      "family": "gtrace_v2/tango",
+      "ok": true,
+      "score": 0.392195,
+      "runtime_sec": 332.26,
+      "metrics": {
+        "fullbw_ipc": 0.420064,
+        "l1d_pf_accuracy": 0.348105,
+        "l2c_mpki": 8.12025,
+        "l2c_pf_accuracy": 0.244404,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.366176,
+        "llc_mpki": 5.7856
+      }
+    },
+    {
+      "id": "gtrace_tango_0031",
+      "family": "gtrace_v2/tango",
+      "ok": true,
+      "score": 0.469655,
+      "runtime_sec": 286.42,
+      "metrics": {
+        "fullbw_ipc": 0.503558,
+        "l1d_pf_accuracy": 0.393643,
+        "l2c_mpki": 6.66895,
+        "l2c_pf_accuracy": 0.252681,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.438034,
+        "llc_mpki": 4.01655
+      }
+    },
+    {
+      "id": "aiml_biogpt_5",
+      "family": "ai-ml/biogpt",
+      "ok": true,
+      "score": 0.335626,
+      "runtime_sec": 660.83,
+      "metrics": {
+        "fullbw_ipc": 0.542042,
+        "l1d_pf_accuracy": 0.975865,
+        "l2c_mpki": 86.925678,
+        "l2c_pf_accuracy": 0.896783,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 0.207816,
+        "llc_mpki": 29.749293
+      }
+    },
+    {
+      "id": "aiml_whisper_1",
+      "family": "ai-ml/whisper",
+      "ok": true,
+      "score": 2.213454,
+      "runtime_sec": 151.1,
+      "metrics": {
+        "fullbw_ipc": 2.701275,
+        "l1d_pf_accuracy": 0.954459,
+        "l2c_mpki": 5.110298,
+        "l2c_pf_accuracy": 0.901094,
+        "l2c_pf_late_rate": 0.0,
+        "limitbw_ipc": 1.813727,
+        "llc_mpki": 1.926399
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "candidate": "agent_r8_champion",
+  "branch": "main",
+  "commit": "2904b15",
+  "split": "held_out_test_v2",
+  "storage_bytes": 127776,
+  "warmup_1c": 5000000,
+  "sim_1c": 20000000,
+  "warmup_4c": 2000000,
+  "sim_4c": 6000000,
+  "fullbw_geomean_ratio": 1.0337756289436448,
+  "limitbw_geomean_ratio": 1.0169276907581608,
+  "mc_harmonic_speedup_ratio": 0.9961726978133195,
+  "mc_weighted_speedup_ratio": 1.0031686585791024,
+  "dpc4_3track_geomean": 1.015508740817395,
+  "current_3track": 1.0,
+  "decision": "PROMOTE"
+}
