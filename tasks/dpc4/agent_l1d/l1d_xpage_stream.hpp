@@ -53,6 +53,8 @@ public:
 
   L1dXPageStream() { reset(); }
 
+  uint8_t bw_ema_level() const { return static_cast<uint8_t>(bw_ema_ >> 4); }
+
   void reset() {
     for (size_t s = 0; s < kStreamSets; ++s) {
       for (size_t w = 0; w < kStreamWays; ++w) {
@@ -255,10 +257,17 @@ public:
         }
       }
     } else {
-      e.stream_conf >>= 1;
-      e.xpage_conf >>= 1;
-      e.pf_frontier_page_low = static_cast<uint8_t>(page_addr & 0x3Fu);
-      e.pf_frontier_offset = static_cast<uint8_t>(offset & 0x3Fu);
+      if (e.xpage_conf >= 4u && e.stream_conf >= 4u) {
+        --e.stream_conf;
+        --e.xpage_conf;
+      } else {
+        e.stream_conf >>= 1;
+        e.xpage_conf >>= 1;
+      }
+      if (e.stream_conf < 3u) {
+        e.pf_frontier_page_low = static_cast<uint8_t>(page_addr & 0x3Fu);
+        e.pf_frontier_offset = static_cast<uint8_t>(offset & 0x3Fu);
+      }
     }
 
     e.last_page_low = static_cast<uint8_t>(page_addr & 0x3Fu);
@@ -285,12 +294,14 @@ public:
     out_confirmed = false;
     out_fill_l1 = false;
     bool high_acc = false;
+    bool ultra_acc = false;
     if (stream_idx < kStreamEntries) {
       const StreamEntry& e = streams_[stream_idx];
       if (e.valid != 0u) {
         if (e.dir == dir && e.xpage_conf >= 2u) {
           out_confirmed = true;
           high_acc = is_high_acc_confirmed(e);
+          ultra_acc = is_ultra_acc_confirmed(e);
         }
         if (e.issued_cnt >= 8u && static_cast<uint32_t>(e.useful_hits) * 4u < static_cast<uint32_t>(e.issued_cnt)) {
           return false;
@@ -298,18 +309,26 @@ public:
       }
     }
     const uint8_t bw = std::max<uint8_t>(dram_bw, static_cast<uint8_t>(bw_ema_ >> 4));
-    if (high_acc) {
+    if (ultra_acc) {
+      // Proven >=85% global & >=75% stream cross-page accuracy:
+      // 1-line page-entry continuation adds ~0% wasted DRAM traffic while preventing
+      // cold 4KB-page-entry L2 demand misses under 800 MTPS LimitBW / 4C MC.
       out_fill_l1 = true;
       return true;
     }
-    if (out_confirmed) {
-      if (bw > 12u) return false;
-      out_fill_l1 = (bw <= 11u);
+    if (bw >= 11u) return false; // Hard stop for all non-ultra-acc streams!
+    if (high_acc) {
+      out_fill_l1 = (bw <= 9u);  // At bw==10 demote to L2 fill
       return true;
     }
-    // Unconfirmed (edge_dense only): stricter BW and accuracy protection
-    if (xpage_acc_level_ == 0u || bw > 9u) return false;
-    out_fill_l1 = (xpage_acc_level_ == 2u && bw <= 8u);
+    if (out_confirmed) {
+      if (bw >= 10u) return false;
+      out_fill_l1 = (bw <= 8u);
+      return true;
+    }
+    // Unconfirmed (edge_dense only): cut speculative at bw >= 9
+    if (xpage_acc_level_ == 0u || bw >= 9u) return false;
+    out_fill_l1 = (xpage_acc_level_ == 2u && bw <= 7u);
     return true;
   }
 
@@ -406,21 +425,27 @@ public:
 
     const uint8_t bw = std::max<uint8_t>(dram_bw, static_cast<uint8_t>(bw_ema_ >> 4));
     const bool high_acc = is_high_acc_confirmed(e);
+    const bool ultra_acc = is_ultra_acc_confirmed(e);
+    if (bw >= 11u && !ultra_acc) return; // Hard stop for all non-ultra-acc streams!
 
     int lookahead = 0;
     int max_issue = 0;
-    if (bw <= 6u) {
-      lookahead = high_acc ? 6 : 4;
-      max_issue = 4;
-    } else if (bw <= 9u) {
-      lookahead = high_acc ? 3 : 2;
+    if (bw <= 5u) {
+      const bool dense_ultra = ultra_acc && e.cl_stride != 0 && std::abs(static_cast<int>(e.cl_stride)) <= 4;
+      lookahead = dense_ultra ? 8 : (high_acc ? 6 : 4);
+      max_issue = dense_ultra ? 4 : (high_acc ? 4 : 3);
+    } else if (bw <= 8u) {
+      lookahead = ultra_acc ? 4 : (high_acc ? 3 : 2);
       max_issue = 2;
-    } else if (bw <= 12u) {
-      lookahead = high_acc ? 2 : 1;
+    } else if (bw == 9u) {
+      lookahead = ultra_acc ? 2 : 1;
       max_issue = 1;
-    } else {
-      lookahead = high_acc ? 1 : 0;
-      max_issue = high_acc ? 1 : 0;
+    } else if (bw == 10u) {
+      lookahead = ultra_acc ? 2 : (high_acc ? 1 : 0);
+      max_issue = (lookahead > 0) ? 1 : 0;
+    } else { // bw >= 11u (ultra_acc ONLY)
+      lookahead = (bw <= 12u) ? 2 : 1;
+      max_issue = 1;
     }
 
     // Global accuracy gate
@@ -442,7 +467,7 @@ public:
     if (e.stream_conf >= 3u && e.cl_stride != 0) {
       // Graduated lookahead by xpage_conf to minimize speculative waste on non-crossing pages
       if (e.xpage_conf == 0u) {
-        if (e.stream_conf < 4u || xpage_acc_level_ == 0u) return;
+        if (bw >= 9u || e.stream_conf < 4u || xpage_acc_level_ == 0u) return;
         lookahead = std::min(lookahead, (bw <= 6u && xpage_acc_level_ == 2u) ? 2 : 1);
         max_issue = 1;
       } else if (e.xpage_conf == 1u) {
@@ -455,7 +480,7 @@ public:
       const bool fwd_trigger = (e.dir == 1u && e.cl_stride > 0 && offset >= static_cast<uint64_t>(64 - edge_span));
       const bool bwd_trigger = (e.dir == 2u && e.cl_stride < 0 && offset < static_cast<uint64_t>(edge_span));
       if (fwd_trigger || bwd_trigger) {
-        const bool fill_l1 = (e.xpage_conf >= 2u) && (high_acc || bw <= 11u);
+        const bool fill_l1 = (e.xpage_conf >= 2u) && (ultra_acc || (high_acc && bw <= 9u) || bw <= 8u);
         int issued = 0;
         for (int k = 1; k <= lookahead && issued < max_issue && pq_occupancy < pq_size; ++k) {
           uint64_t pf_line = 0;
@@ -496,7 +521,7 @@ public:
     // Mode 2: Multi-Page Virtual Step
     if (e.xpage_conf >= 2u && e.cl_stride == 0 && e.vpage_step != 0) {
       if (xpage_acc_level_ < 2u && e.xpage_conf < 3u) return;
-      const bool fill_l1 = (e.xpage_conf >= 3u) && (high_acc || bw <= 9u);
+      const bool fill_l1 = (e.xpage_conf >= 3u) && (ultra_acc || (high_acc && bw <= 9u) || bw <= 8u);
       const int deg2 = std::min(max_issue, (e.xpage_conf >= 3u && bw <= 8u) ? 2 : 1);
       for (int k = 1; k <= deg2 && pq_occupancy < pq_size; ++k) {
         uint64_t pf_line = 0;
@@ -544,6 +569,14 @@ private:
   bool is_high_acc_confirmed(const StreamEntry& e) const {
     return e.valid != 0u && e.xpage_conf >= 3u && xpage_acc_level_ == 2u &&
            static_cast<uint32_t>(e.useful_hits) * 4u >= static_cast<uint32_t>(e.issued_cnt) * 3u;
+  }
+
+  // Strictly verified >=85% global eviction-measured cross-page accuracy (zero in-flight lag)
+  // combined with >=75% per-stream accuracy and >=3 confirmed page crossings.
+  bool is_ultra_acc_confirmed(const StreamEntry& e) const {
+    if (!is_high_acc_confirmed(e)) return false;
+    const uint32_t total = static_cast<uint32_t>(xpage_useful_) + static_cast<uint32_t>(xpage_unused_);
+    return total >= 12u && static_cast<uint32_t>(xpage_useful_) * 20u >= total * 17u;
   }
 
   static inline size_t region_set(uint64_t vregion) { return static_cast<size_t>(vregion & 0xFu); }
