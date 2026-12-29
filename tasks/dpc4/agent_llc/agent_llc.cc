@@ -33,14 +33,17 @@ uint32_t agent_llc::prefetcher_cache_operate(champsim::address addr, champsim::a
         probe_->on_access(addr.to<uint64_t>(), ip.to<uint64_t>(), cache_hit, useful_prefetch,
                           bw, type == access_type::PREFETCH, in_roi);
     }
+    const uint8_t cpu = static_cast<uint8_t>((intern_ != nullptr ? intern_->cpu : 0u) & 3u);
+    const bool multi_core = (NUM_CPUS > 1);
     sms_.on_operate(intern_, addr.to<uint64_t>(), ip.to<uint64_t>(), cache_hit, useful_prefetch,
-                    type, bw);
+                    type, bw, cpu, multi_core);
     return metadata_in;
 }
 
 uint32_t agent_llc::prefetcher_cache_fill(champsim::address /*addr*/, long /*set*/, long /*way*/,
-                                          uint8_t /*prefetch*/, champsim::address /*evicted_addr*/,
+                                          uint8_t /*prefetch*/, champsim::address evicted_addr,
                                           uint32_t metadata_in) {
+    sms_.on_evict(evicted_addr.to<uint64_t>());
     return metadata_in;
 }
 
