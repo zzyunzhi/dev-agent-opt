@@ -30,6 +30,7 @@ void agent_l1d::prefetcher_initialize()
   l1d_init_record_pages_table();
   l1d_init_ip_table();
   xpage_stream_.reset();
+  bw_guard_.reset();
 }
 
 uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim::address ip_addr, uint8_t cache_hit, bool useful_prefetch, access_type type,
@@ -44,15 +45,16 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
     probe_->on_access(addr, ip, cache_hit, useful_prefetch, dram_bw, is_prefetch, in_roi);
   }
 
+  uint64_t line_addr = addr >> LOG2_BLOCK_SIZE;
   uint8_t stream_idx = agent_l1d_ns::L1dXPageStream::kInvalidStreamIdx;
   if (!is_prefetch) {
     stream_idx = xpage_stream_.on_demand_observe(addr, dram_bw);
+    bw_guard_.on_demand(line_addr, ip, dram_bw);
   }
 
   // get current CPU cycle
   auto current_core_cycle = intern_->current_time.time_since_epoch() / intern_->clock_period;
 
-  uint64_t line_addr = addr >> LOG2_BLOCK_SIZE;
   uint64_t page_addr = line_addr >> L1D_PAGE_BLOCKS_BITS;
   uint64_t offset = line_addr & L1D_PAGE_OFFSET_MASK;
 
@@ -185,6 +187,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
               recorded = true;
             }
 
+    const auto gate = bw_guard_.evaluate_berti(ip, dram_bw);
+
     // Burst for the first access of a page or if pending bursts
     if (first_offset == offset || l1d_current_pages_table[index].last_burst != 0) {
       uint64_t first_burst;
@@ -196,7 +200,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
       } else {
         first_burst = offset - 1;
       }
-      if (recorded && match_confidence) {
+      if (recorded && match_confidence && gate.max_bursts > 0u) {
+        const int max_bursts = std::min<int>(L1D_MAX_NUM_BURST_PREFETCHES, static_cast<int>(gate.max_bursts));
         int bursts = 0;
         if (b > 0) {
           for (uint64_t i = first_burst; i < offset + b; i++) {
@@ -209,13 +214,14 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
                 && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
-              if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
+              if (pq_occupancy < pq_size && bursts < max_bursts) {
                 if (intern_->virtual_prefetch
                     || pf_page_addr == page_addr) { // either Berti is prefetching in virtual addr space, or it needs to obey page boundary
                   bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
                   if (prefetched) {
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+                    bw_guard_.on_berti_issue(pf_line_addr, ip);
                     bursts++;
                   }
                 }
@@ -236,12 +242,13 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
                 && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
-              if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
+              if (pq_occupancy < pq_size && bursts < max_bursts) {
                 if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
                   bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
                   if (prefetched) {
                     ++pq_occupancy;
                     l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+                    bw_guard_.on_berti_issue(pf_line_addr, ip);
                     bursts++;
                   }
                 }
@@ -255,44 +262,50 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
           for (int i = (int)first_burst, j = (int)((first_offset << 1) - i); i < L1D_PAGE_BLOCKS || j >= 0; i++, j = (int)((first_offset << 1) - i)) {
             // Only if previously requested and not demanded
             // Dir ++
-            uint64_t pf_line_addr = (page_addr << L1D_PAGE_BLOCKS_BITS) | i;
-            uint64_t pf_addr = pf_line_addr << LOG2_BLOCK_SIZE;
-            uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
-            uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
-            if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
-              if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
-                if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
-                  bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
-                  if (prefetched) {
-                    ++pq_occupancy;
-                    l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
-                    bursts++;
+            if (i >= 0 && i < L1D_PAGE_BLOCKS) {
+              uint64_t pf_line_addr = (page_addr << L1D_PAGE_BLOCKS_BITS) | i;
+              uint64_t pf_addr = pf_line_addr << LOG2_BLOCK_SIZE;
+              uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
+              uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
+              if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
+                  && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                if (pq_occupancy < pq_size && bursts < max_bursts) {
+                  if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
+                    bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
+                    if (prefetched) {
+                      ++pq_occupancy;
+                      l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+                      bw_guard_.on_berti_issue(pf_line_addr, ip);
+                      bursts++;
+                    }
                   }
+                } else { // record last burst
+                  l1d_current_pages_table[index].last_burst = i;
+                  break;
                 }
-              } else { // record last burst
-                l1d_current_pages_table[index].last_burst = i;
-                break;
               }
             }
             // Dir --
-            pf_line_addr = (page_addr << L1D_PAGE_BLOCKS_BITS) | j;
-            pf_addr = pf_line_addr << LOG2_BLOCK_SIZE;
-            pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
-            pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
-            if ((((uint64_t)1 << j) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
-              if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
-                if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
-                  bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
-                  if (prefetched) {
-                    ++pq_occupancy;
-                    l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
-                    bursts++;
+            if (j >= 0 && j < L1D_PAGE_BLOCKS) {
+              uint64_t pf_line_addr = (page_addr << L1D_PAGE_BLOCKS_BITS) | j;
+              uint64_t pf_addr = pf_line_addr << LOG2_BLOCK_SIZE;
+              uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
+              uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
+              if ((((uint64_t)1 << j) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
+                  && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                if (pq_occupancy < pq_size && bursts < max_bursts) {
+                  if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
+                    bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
+                    if (prefetched) {
+                      ++pq_occupancy;
+                      l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+                      bw_guard_.on_berti_issue(pf_line_addr, ip);
+                      bursts++;
+                    }
                   }
+                } else {
+                  // record only positive burst
                 }
-              } else {
-                // record only positive burst
               }
             }
           }
@@ -308,14 +321,18 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
         uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
         uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
         if (pf_page_addr == page_addr) {
-          // Vanilla Berti intra-page logic with L1 cross-page dedup
-          if (!l1d_requested_offset_current_pages_table(index, pf_offset)          // Only prefetch if not demanded
+          // Vanilla Berti intra-page logic with L1 cross-page dedup & coordinated BW/accuracy guard
+          const bool allow_single =
+              gate.allow_intra_b && (match_confidence != 0 || gate.allow_med_conf);
+          if (allow_single
+              && !l1d_requested_offset_current_pages_table(index, pf_offset)          // Only prefetch if not demanded
               && (!match_confidence || (((uint64_t)1 << pf_offset) & u_vector))    // And prev. accessed
               && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {        // Skip if already L1-prefetched cross-page
             bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
             if (prefetched) {
               ++pq_occupancy;
               l1d_add_prev_prefetches_table(index, pf_offset, current_core_cycle);
+              bw_guard_.on_berti_issue(pf_line_addr, ip);
             }
           }
         } else if (intern_->virtual_prefetch && !is_prefetch) {
@@ -330,7 +347,7 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             const uint8_t dir = (b > 0) ? 1u : 2u;
             bool confirmed = false;
             bool fill_l1 = false;
-            if (xpage_stream_.allow_berti_xpage(stream_idx, dir, dram_bw, confirmed, fill_l1)) {
+            if (xpage_stream_.allow_berti_xpage(stream_idx, dir, dram_bw, gate.eff_quota_tier, gate.is_4c, confirmed, fill_l1)) {
               const uint64_t curr_u_vector = l1d_current_pages_table[index].u_vector;
               const uint64_t edge_mask = (b > 0) ? (curr_u_vector >> 48) : (curr_u_vector & 0xFFFFULL);
               const bool edge_dense = (__builtin_popcountll(edge_mask) >= 4);
@@ -352,7 +369,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
   }
 
   if (!is_prefetch && stream_idx != agent_l1d_ns::L1dXPageStream::kInvalidStreamIdx) {
-    xpage_stream_.emit_xpage_prefetches(addr, stream_idx, dram_bw, intern_, pq_occupancy, pq_size);
+    xpage_stream_.emit_xpage_prefetches(addr, stream_idx, dram_bw,
+                                        bw_guard_.effective_quota_tier(dram_bw),
+                                        bw_guard_.is_4c(), intern_, pq_occupancy, pq_size);
   }
   return 0;
 }
@@ -361,6 +380,10 @@ uint32_t agent_l1d::prefetcher_cache_fill(champsim::address address, long set, l
 {
   uint64_t addr = address.to<uint64_t>();
   uint64_t evicted_addr = evicted_address.to<uint64_t>();
+  bw_guard_.observe_llc_metadata(metadata_in);
+  if (evicted_addr != 0u) {
+    bw_guard_.on_l1d_evict(evicted_addr >> LOG2_BLOCK_SIZE);
+  }
   auto current_core_cycle = intern_->current_time.time_since_epoch() / intern_->clock_period;
 
   uint64_t line_addr = (addr >> LOG2_BLOCK_SIZE);

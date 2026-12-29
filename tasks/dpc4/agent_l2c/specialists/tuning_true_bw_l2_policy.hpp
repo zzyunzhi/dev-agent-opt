@@ -33,7 +33,11 @@ struct TrueBwL2Policy {
     uint16_t core_total_win_ = 80;               // 2 B (off 90): per-core total outcome window
     uint16_t core_hibw_useful_ = 24;             // 2 B (off 92): per-core hi-BW useful window (prior 24/40=0.60)
     uint16_t core_hibw_total_ = 40;              // 2 B (off 94): per-core hi-BW total window
-    std::array<uint8_t, 32> reserved_{};         // 32 B (off 96..127): explicit padding to exact 128 B
+    uint32_t last_llc_meta_ = 0;                 // 4 B (off 96..99): last valid 0xA5 LLC quota metadata
+    uint16_t llc_meta_age_ = 0;                  // 2 B (off 100..101): accesses since last LLC quota update
+    uint8_t llc_quota_tier_ = 1;                 // 1 B (off 102): LLC fair-share quota tier (0..3)
+    uint8_t llc_flags_ = 0;                      // 1 B (off 103): bit0=valid, bit1=is_4c
+    std::array<uint8_t, 24> reserved_{};         // 24 B (off 104..127): explicit padding to exact 128 B
 
     void reset() {
         dram_bw_ema_q4 = 0;
@@ -48,7 +52,42 @@ struct TrueBwL2Policy {
         core_total_win_ = 80;
         core_hibw_useful_ = 24;
         core_hibw_total_ = 40;
+        last_llc_meta_ = 0;
+        llc_meta_age_ = 0;
+        llc_quota_tier_ = 1;
+        llc_flags_ = 0;
         reserved_.fill(0);
+    }
+
+    void observe_llc_metadata(uint32_t meta) {
+        if ((meta >> 24) == 0xA5u) {
+            last_llc_meta_ = meta;
+            llc_quota_tier_ = static_cast<uint8_t>((meta >> 22) & 3u);
+            llc_flags_ = static_cast<uint8_t>(1u | (((meta >> 21) & 1u) << 1));
+            llc_meta_age_ = 0u;
+        }
+    }
+
+    uint32_t relay_metadata_to_l1d(uint32_t meta_in) const {
+        if ((meta_in >> 24) == 0xA5u) return meta_in;
+        if ((llc_flags_ & 1u) != 0u) return last_llc_meta_;
+        return meta_in;
+    }
+
+    uint8_t effective_core_bw(uint8_t dram_bw) const {
+        if ((llc_flags_ & 3u) == 3u) {
+            const bool core_noisy = (core_total_win_ >= 112u && core_accuracy() < 0.45);
+            if (llc_quota_tier_ == 0u && !core_noisy) {
+                return std::min<uint8_t>(dram_bw, 9u);
+            }
+            if (llc_quota_tier_ == 1u && !core_noisy) {
+                return std::min<uint8_t>(dram_bw, 10u);
+            }
+            if (llc_quota_tier_ == 3u) {
+                return std::min<uint8_t>(15u, static_cast<uint8_t>(dram_bw + 2u));
+            }
+        }
+        return dram_bw;
     }
 
     // Matches PcThrottleFilter::hash_pc so (mix64(ip) & 63u) == (pc_sig & 63u).
@@ -64,6 +103,12 @@ struct TrueBwL2Policy {
         dram_bw_ema_q4 = static_cast<uint16_t>((3u * static_cast<uint32_t>(dram_bw_ema_q4) + bw_q4) >> 2);
         const uint16_t occ_q8 = static_cast<uint16_t>(std::clamp(mshr_occ * 256.0, 0.0, 255.0));
         mshr_ema_q8 = static_cast<uint16_t>((3u * static_cast<uint32_t>(mshr_ema_q8) + occ_q8) >> 2);
+        if ((llc_flags_ & 1u) != 0u) {
+            if (++llc_meta_age_ >= 4096u) {
+                llc_flags_ &= static_cast<uint8_t>(~1u);
+                llc_meta_age_ = 0u;
+            }
+        }
     }
 
     void on_demand(uint64_t ip, bool cache_hit, bool useful_prefetch) {

@@ -280,8 +280,10 @@ public:
     return e.valid != 0u && e.dir == dir && e.xpage_conf >= 2u;
   }
 
-  // Gate Berti's cross-page continuation with per-stream pollution stop, global accuracy, and BW limits.
-  bool allow_berti_xpage(uint8_t stream_idx, uint8_t dir, uint8_t dram_bw, bool& out_confirmed, bool& out_fill_l1) const {
+  // Gate Berti's cross-page continuation with per-stream pollution stop, global accuracy, and coordinated BW/quota limits.
+  bool allow_berti_xpage(uint8_t stream_idx, uint8_t dir, uint8_t dram_bw,
+                         uint8_t eff_tier, bool is_4c,
+                         bool& out_confirmed, bool& out_fill_l1) const {
     out_confirmed = false;
     out_fill_l1 = false;
     bool high_acc = false;
@@ -298,8 +300,20 @@ public:
       }
     }
     const uint8_t bw = std::max<uint8_t>(dram_bw, static_cast<uint8_t>(bw_ema_ >> 4));
+    if (is_4c && eff_tier == 3u) {
+      if (bw >= 11u || !high_acc) return false;
+      out_fill_l1 = (bw <= 9u);
+      return true;
+    }
+    if (bw >= 13u) {
+      if (is_4c && eff_tier <= 1u && high_acc) {
+        out_fill_l1 = false;
+        return true;
+      }
+      return false;
+    }
     if (high_acc) {
-      out_fill_l1 = true;
+      out_fill_l1 = (bw <= 11u || (is_4c && eff_tier <= 1u));
       return true;
     }
     if (out_confirmed) {
@@ -392,7 +406,8 @@ public:
   }
 
   template <typename CacheT>
-  void emit_xpage_prefetches(uint64_t addr, uint8_t stream_idx, uint8_t dram_bw, CacheT* intern,
+  void emit_xpage_prefetches(uint64_t addr, uint8_t stream_idx, uint8_t dram_bw,
+                             uint8_t eff_tier, bool is_4c, CacheT* intern,
                              std::size_t& pq_occupancy, std::size_t pq_size) {
     if (!intern->virtual_prefetch || pq_occupancy >= pq_size || stream_idx >= kStreamEntries) return;
 
@@ -409,18 +424,32 @@ public:
 
     int lookahead = 0;
     int max_issue = 0;
-    if (bw <= 6u) {
+    if (is_4c && eff_tier == 3u) {
+      if (bw >= 11u) {
+        lookahead = 0;
+        max_issue = 0;
+      } else if (bw >= 9u) {
+        lookahead = high_acc ? 1 : 0;
+        max_issue = 1;
+      } else if (bw <= 6u) {
+        lookahead = high_acc ? 6 : 4;
+        max_issue = 4;
+      } else {
+        lookahead = high_acc ? 3 : 2;
+        max_issue = 2;
+      }
+    } else if (bw >= 13u) {
+      lookahead = (is_4c && eff_tier <= 1u && high_acc) ? 1 : 0;
+      max_issue = lookahead;
+    } else if (bw >= 10u) {
+      lookahead = high_acc ? (eff_tier <= 1u ? 2 : 1) : (eff_tier <= 1u ? 1 : 0);
+      max_issue = 1;
+    } else if (bw <= 6u) {
       lookahead = high_acc ? 6 : 4;
       max_issue = 4;
-    } else if (bw <= 9u) {
+    } else {
       lookahead = high_acc ? 3 : 2;
       max_issue = 2;
-    } else if (bw <= 12u) {
-      lookahead = high_acc ? 2 : 1;
-      max_issue = 1;
-    } else {
-      lookahead = high_acc ? 1 : 0;
-      max_issue = high_acc ? 1 : 0;
     }
 
     // Global accuracy gate
@@ -455,7 +484,10 @@ public:
       const bool fwd_trigger = (e.dir == 1u && e.cl_stride > 0 && offset >= static_cast<uint64_t>(64 - edge_span));
       const bool bwd_trigger = (e.dir == 2u && e.cl_stride < 0 && offset < static_cast<uint64_t>(edge_span));
       if (fwd_trigger || bwd_trigger) {
-        const bool fill_l1 = (e.xpage_conf >= 2u) && (high_acc || bw <= 11u);
+        const bool fill_l1 = (e.xpage_conf >= 2u) &&
+                             ((is_4c && eff_tier == 3u)
+                                  ? (bw <= 9u)
+                                  : (bw < 13u && (bw <= 11u || (is_4c && eff_tier <= 1u))));
         int issued = 0;
         for (int k = 1; k <= lookahead && issued < max_issue && pq_occupancy < pq_size; ++k) {
           uint64_t pf_line = 0;
@@ -496,7 +528,8 @@ public:
     // Mode 2: Multi-Page Virtual Step
     if (e.xpage_conf >= 2u && e.cl_stride == 0 && e.vpage_step != 0) {
       if (xpage_acc_level_ < 2u && e.xpage_conf < 3u) return;
-      const bool fill_l1 = (e.xpage_conf >= 3u) && (high_acc || bw <= 9u);
+      const bool fill_l1 = (e.xpage_conf >= 3u) &&
+                           (bw <= 9u || (high_acc && !(is_4c && eff_tier == 3u) && bw <= 11u));
       const int deg2 = std::min(max_issue, (e.xpage_conf >= 3u && bw <= 8u) ? 2 : 1);
       for (int k = 1; k <= deg2 && pq_occupancy < pq_size; ++k) {
         uint64_t pf_line = 0;

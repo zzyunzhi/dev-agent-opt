@@ -144,8 +144,9 @@ public:
                     st.lookahead_dist = 1u;
                     return DispatchDecision{0, 0, false};
                 }
-                // Under high BW, suppress low-timely-accuracy streams (mostly useless AND late)
-                if (prec < 0.55 && late_rate > 0.60) {
+                // Under high BW, avoid 4C contention late-rate death spiral:
+                // only suppress when prec < 0.45 && late_rate > 0.65; keep deg=1 for prec in [0.45, 0.55)
+                if (prec < 0.45 && late_rate > 0.65) {
                     if (spec_id == 0 && ip == 0) ++bw_state_.zero_pc_nl_suppressed;
                     st.lookahead_dist = 1u;
                     return DispatchDecision{0, 0, false};
@@ -155,6 +156,10 @@ public:
                     if (ip == 0) ++bw_state_.zero_pc_nl_suppressed;
                     st.lookahead_dist = 1u;
                     return DispatchDecision{0, 0, false};
+                }
+                if (prec < 0.55 && late_rate > 0.60) {
+                    st.lookahead_dist = 1u;
+                    return DispatchDecision{1, 1, prec >= 0.50};
                 }
                 if (prec < 0.50) {
                     st.lookahead_dist = 1u;
