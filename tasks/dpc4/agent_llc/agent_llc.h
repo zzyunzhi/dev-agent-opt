@@ -7,19 +7,21 @@
 #include "champsim.h"
 #include "modules.h"
 #include "llc_residual_probe.hpp"
+#include "llc_timely_berti.hpp"
 
 // Modular DPC-4 LLC Prefetcher & Multi-Core DRAM-Aware Controller (agent_llc).
-// R0 starts strictly at parity with official DPC-4 LLC='no' (0 B used out of 256 KB).
 // Compile-time enforced official DPC-4 256 KB (262,144 B) LLC hardware budget!
 struct agent_llc : public champsim::modules::prefetcher {
 public:
     using champsim::modules::prefetcher::prefetcher;
 
     static constexpr size_t DPC4_LLC_BUDGET_BYTES = 262144;  // Official DPC-4 LLC cap: 256 KB
-    static constexpr size_t HW_STORAGE_BYTES = 0;
+    static constexpr size_t HW_STORAGE_BYTES = sizeof(agent_llc_ns::LlcTimelyBerti);
 
     static_assert(HW_STORAGE_BYTES <= DPC4_LLC_BUDGET_BYTES,
                   "agent_llc hardware state exceeds official DPC-4 256 KB LLC budget!");
+    static_assert(HW_STORAGE_BYTES <= 64 * 1024,
+                  "LlcTimelyBerti specialist exceeds 64 KB specialist budget cap!");
 
     void prefetcher_initialize();
     uint32_t prefetcher_cache_operate(champsim::address addr, champsim::address ip,
@@ -34,6 +36,7 @@ public:
 private:
     uint64_t cycle_ = 0;
     uint64_t warmup_hint_ = 500000;
+    agent_llc_ns::LlcTimelyBerti berti_{};
     // Out-of-band diagnostic probe (null during train_gate_v2 & held_out_test_v2!)
     std::unique_ptr<agent_llc_ns::LlcResidualProbe> probe_;
 };
