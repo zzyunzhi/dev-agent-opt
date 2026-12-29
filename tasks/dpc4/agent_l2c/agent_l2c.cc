@@ -106,9 +106,10 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     }
 
     // Out-of-band residual probe (only active on train_mine; NEVER read by prefetcher!)
+    bool in_roi = false;
     if (probe_) {
         const long long retired = get_retired_insts(static_cast<uint8_t>(intern_->cpu));
-        const bool in_roi = (retired >= static_cast<long long>(warmup_hint_));
+        in_roi = (retired >= static_cast<long long>(warmup_hint_));
         probe_->on_demand_outcome(cl_addr, cache_hit != 0, useful_prefetch, in_roi);
         probe_->on_access(ev, static_cast<uint64_t>(std::max<long long>(0, retired)), warmup_hint_);
     }
