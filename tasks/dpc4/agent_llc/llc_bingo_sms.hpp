@@ -7,6 +7,7 @@
 
 #include "access_type.h"
 #include "address.h"
+#include "llc_core_guard_cluster.hpp"
 
 namespace agent_llc_ns {
 
@@ -41,7 +42,7 @@ public:
         uint32_t page_tag = 0;        // 4 B: static_cast<uint32_t>(page >> 7)
         uint16_t trigger_pc_sig = 0;  // 2 B: folded 16-bit PC hash (0 if ip == 0)
         uint8_t trigger_offset = 0;   // 1 B: [5:0]=offset, [6]=valid, [7]=reserved
-        uint8_t meta = 0;             // 1 B: [1:0]=4-way LRU, [7:2]=touch_count (0..63)
+        uint8_t meta = 0;             // 1 B: [1:0]=4-way LRU, [5:2]=touch_count (0..15), [7:6]=core_id (0..3)
 
         uint8_t offset() const noexcept { return trigger_offset & 0x3Fu; }
         bool valid() const noexcept { return (trigger_offset & 0x40u) != 0u; }
@@ -50,10 +51,15 @@ public:
         void set_lru(uint8_t r) noexcept {
             meta = static_cast<uint8_t>((meta & 0xFCu) | (r & 0x03u));
         }
-        uint8_t touch_count() const noexcept { return static_cast<uint8_t>((meta >> 2) & 0x3Fu); }
+        uint8_t touch_count() const noexcept { return static_cast<uint8_t>((meta >> 2) & 0x0Fu); }
         void set_touch_count(uint8_t tc) noexcept {
-            const uint32_t clamped = tc > 63u ? 63u : static_cast<uint32_t>(tc);
-            meta = static_cast<uint8_t>((static_cast<uint32_t>(meta) & 0x03u) | (clamped << 2));
+            const uint32_t clamped = tc > 15u ? 15u : static_cast<uint32_t>(tc);
+            meta = static_cast<uint8_t>((static_cast<uint32_t>(meta) & 0xC3u) | (clamped << 2));
+        }
+        uint8_t core_id() const noexcept { return static_cast<uint8_t>((meta >> 6) & 0x03u); }
+        void set_core_id(uint8_t cid) noexcept {
+            meta = static_cast<uint8_t>((static_cast<uint32_t>(meta) & 0x3Fu) |
+                                        ((static_cast<uint32_t>(cid) & 0x03u) << 6));
         }
     };
     static_assert(sizeof(AtEntry) == 16, "AtEntry must be exactly 16 bytes");
@@ -149,12 +155,14 @@ public:
     }
 
     template <typename CacheT>
-    void on_operate(CacheT* intern, uint64_t addr, uint64_t ip, uint8_t cache_hit,
-                    bool useful_prefetch, access_type type, uint8_t bw) {
+    uint8_t on_operate(CacheT* intern, uint64_t addr, uint64_t ip, uint8_t cache_hit,
+                       bool useful_prefetch, access_type type, uint8_t eff_bw,
+                       LlcCoreGuardCluster& guard, uint8_t core_id, uint8_t pc_idx,
+                       bool l2_congested) {
         const bool is_demand = (type == access_type::LOAD || type == access_type::RFO);
         const bool is_coop_pf_hit = (type == access_type::PREFETCH && useful_prefetch);
         if (!is_demand && !is_coop_pf_hit) {
-            return;
+            return 0u;
         }
 
         const uint64_t cl_addr = addr >> 6;
@@ -187,39 +195,55 @@ public:
                 e.footprint |= bit;
                 uint8_t tc = e.touch_count();
                 const bool is_second_touch = (tc == 1u);
-                if (tc < 63u) {
+                if (tc < 15u) {
                     ++tc;
                     e.set_touch_count(tc);
                 }
                 on_at_new_touch(e, offset, is_second_touch);
             }
-            return;  // No re-emission on already-active pages
+            return 0u;  // No re-emission on already-active pages
         }
 
         // Only allocate a new AT entry and trigger prefetching on demand LLC MISSES.
         // Pages hitting in LLC never pollute AT or block emission on partially-resident pages.
         if (!is_demand || cache_hit != 0u) {
-            return;
+            return 0u;
         }
 
         const uint16_t pc_sig = fold_pc(ip);
 
-        // Select invalid or LRU victim in AT and apply negative decay on eviction
+        // Select invalid or LRU victim in AT.
+        // In 4C multi-core, enforce a 50% soft-quota so an over-quota core evicts its own LRU entry first.
+        constexpr uint16_t kAtSoftQuota = static_cast<uint16_t>((kAtSets * kAtWays) / 2);
+        const bool mc_mode = guard.is_multicore();
         size_t victim = 0;
+        size_t invalid_way = kAtWays;
+        size_t over_quota_way = kAtWays;
+        uint8_t over_quota_max_lru = 0;
+        size_t lru_way = 0;
         uint8_t max_lru = 0;
         for (size_t w = 0; w < kAtWays; ++w) {
             if (!at_set[w].valid()) {
-                victim = w;
+                invalid_way = w;
                 break;
             }
             const uint8_t r = at_set[w].lru();
             if (r >= max_lru) {
                 max_lru = r;
-                victim = w;
+                lru_way = w;
+            }
+            if (mc_mode && guard.at_resident(at_set[w].core_id()) > kAtSoftQuota) {
+                if (over_quota_way == kAtWays || r >= over_quota_max_lru) {
+                    over_quota_max_lru = r;
+                    over_quota_way = w;
+                }
             }
         }
+        victim = (invalid_way < kAtWays) ? invalid_way
+                                         : ((over_quota_way < kAtWays) ? over_quota_way : lru_way);
 
         if (at_set[victim].valid()) {
+            guard.on_at_evict_core(at_set[victim].core_id());
             on_at_evict(at_set[victim]);
         }
 
@@ -231,15 +255,25 @@ public:
         ne.trigger_pc_sig = pc_sig;
         ne.trigger_offset = static_cast<uint8_t>(0x40u | offset);
         ne.set_touch_count(1u);
+        ne.set_core_id(core_id);
+        guard.on_at_insert_core(core_id);
 
-        // 3. BW-gated & accuracy-gated prefetch emission (AT miss AND !cache_hit)
-        if (intern == nullptr || bw >= 11u) {
-            return;  // HALT under DRAM saturation
+        // 3. Core-aware fairness, PC-pollution & BW-gated prefetch emission (AT miss AND !cache_hit)
+        if (intern == nullptr) {
+            return 0u;
+        }
+        const uint8_t guard_deg_cap =
+            guard.allow_bingo_degree(core_id, pc_idx, eff_bw, l2_congested);
+        if (guard_deg_cap == 0u) {
+            return 0u;
         }
 
-        const uint32_t acc = (epoch_issued_ >= 64u)
-                                 ? std::min<uint32_t>(100u, (100u * epoch_useful_) / epoch_issued_)
-                                 : 75u;
+        const uint32_t global_acc =
+            (epoch_issued_ >= 64u)
+                ? std::min<uint32_t>(100u, (100u * epoch_useful_) / epoch_issued_)
+                : 75u;
+        // In 4C multi-core, isolate per-core accuracy so a noisy neighbor never degrades a good core
+        const uint32_t acc = mc_mode ? guard.core_acc_pct(core_id) : global_acc;
         const uint32_t rel_acc = (rel_issued_ >= 64u)
                                      ? std::min<uint32_t>(100u, (100u * rel_useful_) / rel_issued_)
                                      : 70u;
@@ -250,26 +284,26 @@ public:
         uint8_t rel_train_req = 3u;
         uint8_t rel_cap = 4u;
 
-        if (bw <= 4u) {
+        if (eff_bw <= 4u) {
             min_conf = (acc >= 60u) ? 2u : 3u;
             max_deg = 6u;
             rel_min_conf = (rel_acc >= 60u) ? min_conf : static_cast<uint8_t>(min_conf + 1u);
             rel_train_req = (rel_acc >= 60u) ? 2u : 3u;
             rel_cap = 4u;
-        } else if (bw <= 6u) {
+        } else if (eff_bw <= 6u) {
             min_conf = 3u;
             max_deg = 4u;
             rel_min_conf = (rel_acc >= 65u) ? 3u : 4u;
             rel_train_req = 3u;
             rel_cap = 3u;
-        } else if (bw <= 8u) {
+        } else if (eff_bw <= 8u) {
             min_conf = 5u;
             max_deg = 2u;
             rel_min_conf = 6u;
             rel_train_req = 3u;
             rel_cap = 2u;
         } else {
-            // bw 9..10
+            // eff_bw 9..11 (eff_bw==11 only reaches here if core_acc>=75% && !l2_congested)
             min_conf = 6u;
             max_deg = 1u;
             rel_min_conf = 7u;
@@ -277,10 +311,10 @@ public:
             rel_cap = 1u;
         }
 
-        // Closed-loop global accuracy throttle
+        // Closed-loop accuracy throttle
         if (acc < 35u) {
-            if (bw >= 7u) {
-                return;
+            if (eff_bw >= 7u) {
+                return 0u;
             }
             min_conf = 7u;
             max_deg = 1u;
@@ -292,6 +326,9 @@ public:
             rel_min_conf = std::min<uint8_t>(7u, static_cast<uint8_t>(rel_min_conf + 1u));
             rel_cap = std::min<uint8_t>(rel_cap, 2u);
         }
+
+        max_deg = std::min<uint8_t>(max_deg, guard_deg_cap);
+        rel_cap = std::min<uint8_t>(rel_cap, guard_deg_cap);
 
         std::array<uint8_t, kMaxDegCap> cand_off{};
         std::array<uint8_t, kMaxDegCap> cand_conf{};
@@ -372,8 +409,8 @@ public:
             }
         }
 
-        // Tier 3: PHT_OFF direct-mapped fallback (ONLY when ip == 0 and bw <= 6)
-        if (cand_cnt == 0u && pc_sig == 0u && bw <= 6u) {
+        // Tier 3: PHT_OFF direct-mapped fallback (ONLY when ip == 0 and eff_bw <= 6)
+        if (cand_cnt == 0u && pc_sig == 0u && eff_bw <= 6u) {
             const PhtEntry& oe = pht_off_[offset];
             if (oe.valid() && oe.train_cnt >= 4u) {
                 const uint8_t off_min_conf = std::max<uint8_t>(5u, min_conf);
@@ -392,23 +429,26 @@ public:
         }
 
         // Emit selected candidates strictly within the same 4 KB physical page
+        uint8_t issued_cnt = 0;
         for (size_t i = 0; i < cand_cnt; ++i) {
             const uint8_t pf_off = cand_off[i];
             const uint64_t pf_cl = (page << 6) | static_cast<uint64_t>(pf_off);
             if ((pf_cl >> 6) != page) {
                 continue;  // Hardware invariant: never cross 4 KB physical page
             }
-            if (pvt_contains(pf_cl)) {
+            if (pvt_contains(pf_cl) || guard.pvt_contains(pf_cl)) {
                 continue;
             }
             const auto pq_sz = intern->get_pq_size();
             const auto pq_occ = intern->get_pq_occupancy();
-            const size_t reserve = (bw >= 7u) ? 2u : 0u;
+            const size_t reserve = (eff_bw >= 7u) ? 2u : 0u;
             if (pq_sz.empty() || pq_occ.empty() || pq_occ.back() + reserve >= pq_sz.back()) {
                 break;
             }
             if (intern->prefetch_line(champsim::address{pf_cl << 6}, true, 0)) {
                 pvt_insert(pf_cl, src_is_rel);
+                guard.pvt_insert(pf_cl, core_id, pc_idx, /*is_cluster=*/false);
+                ++issued_cnt;
                 ++epoch_issued_;
                 if (epoch_issued_ >= 1024u) {
                     epoch_issued_ >>= 1;
@@ -430,6 +470,18 @@ public:
                 }
             }
         }
+        return issued_cnt;
+    }
+
+    bool pvt_contains(uint64_t cl_addr) const noexcept {
+        const auto& set = pvt_[static_cast<size_t>(cl_addr & (kPvtSets - 1u))];
+        const uint32_t tag = static_cast<uint32_t>((cl_addr >> 8) & 0x07FFFFFFu);
+        for (size_t w = 0; w < kPvtWays; ++w) {
+            if ((set[w] & kPvtValidMask) != 0u && (set[w] >> 5) == tag) {
+                return true;
+            }
+        }
+        return false;
     }
 
 private:
@@ -646,17 +698,6 @@ private:
 
     static void pvt_set_lru(uint32_t& entry, uint8_t r) noexcept {
         entry = (entry & ~kPvtLruMask) | (static_cast<uint32_t>(r & 0x3u) << 1);
-    }
-
-    bool pvt_contains(uint64_t cl_addr) const noexcept {
-        const auto& set = pvt_[static_cast<size_t>(cl_addr & (kPvtSets - 1u))];
-        const uint32_t tag = static_cast<uint32_t>((cl_addr >> 8) & 0x07FFFFFFu);
-        for (size_t w = 0; w < kPvtWays; ++w) {
-            if ((set[w] & kPvtValidMask) != 0u && (set[w] >> 5) == tag) {
-                return true;
-            }
-        }
-        return false;
     }
 
     void pvt_check_hit(uint64_t cl_addr) noexcept {

@@ -433,8 +433,20 @@ public:
     void prefetcher_final_stats();
 
 private:
+    static constexpr uint32_t kL2MetaValidBit = (1u << 31);
+    static constexpr uint32_t kL2MetaMask = 0xF0000000u;
+
+    static inline uint32_t pack_l2_meta(uint32_t base_meta, uint8_t core_id,
+                                        bool l2_congested) noexcept {
+        const uint32_t upper = kL2MetaValidBit |
+                               ((static_cast<uint32_t>(core_id) & 0x03u) << 29) |
+                               (l2_congested ? (1u << 28) : 0u);
+        return (base_meta & ~kL2MetaMask) | upper;
+    }
+
     void load_env_knobs();
 
+    uint8_t core_id_ = 0;
     uint64_t access_seq_ = 0;
     uint64_t warmup_hint_ = 5000000;
     agent_l2c_ns::PolicyKnobs knobs_{};

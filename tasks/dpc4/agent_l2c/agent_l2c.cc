@@ -37,6 +37,17 @@ void agent_l2c::load_env_knobs() {
 }
 
 void agent_l2c::prefetcher_initialize() {
+    core_id_ = 0;
+    if (intern_ != nullptr) {
+        const std::string& nm = intern_->NAME;
+        const auto pos = nm.find("cpu");
+        if (pos != std::string::npos && pos + 3 < nm.size() &&
+            nm[pos + 3] >= '0' && nm[pos + 3] <= '9') {
+            core_id_ = static_cast<uint8_t>(static_cast<uint32_t>(nm[pos + 3] - '0') & 0x03u);
+        } else {
+            core_id_ = static_cast<uint8_t>(intern_->cpu & 0x03u);
+        }
+    }
     access_seq_ = 0;
     load_env_knobs();
     credit_.reset();
@@ -72,6 +83,9 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     const uint64_t cl_addr = raw_addr >> LOG2_BLOCK_SIZE;
     const uint8_t bw = get_dram_bw();
     const double mshr_occ = intern_->get_mshr_occupancy_ratio();
+    const bool l2_congested = (mshr_occ >= 0.50);
+    const uint32_t pf_meta = pack_l2_meta(0u, core_id_, l2_congested);
+    const uint32_t metadata_out = pack_l2_meta(metadata_in, core_id_, l2_congested);
 
     // Update real-time BW congestion monitor, true-DRAM-BW policy & intra-4KB-page sequentiality filter
     bw_mon_.on_access(bw, mshr_occ, cache_hit == 0);
@@ -221,7 +235,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             return false;
         }
         const champsim::address pf_addr{pf_cl << LOG2_BLOCK_SIZE};
-        if (intern_->prefetch_line(pf_addr, fill_l2, 0)) {
+        if (intern_->prefetch_line(pf_addr, fill_l2, pf_meta)) {
             const uint16_t tracked_pc_sig = (spec_id <= 1u) ? pc_sig : 0u;
             if (spec_id <= 1u) pc_filter_.on_issue(ev.ip);
             credit_.record_issue(pf_cl, spec_id, bucket_id, bw_hi, fill_l2,
@@ -614,9 +628,9 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
 
         if (ev.is_prefetch_trigger && seq_conf < 3u) {
-            if (bw_pressure >= 2u && eff_prec < 0.65) return metadata_in;
-            if (bw_pressure == 1u && eff_samples >= 16u && eff_prec < 0.50) return metadata_in;
-            if (bw_pressure == 0u && eff_samples >= 16u && eff_prec < 0.45) return metadata_in;
+            if (bw_pressure >= 2u && eff_prec < 0.65) return metadata_out;
+            if (bw_pressure == 1u && eff_samples >= 16u && eff_prec < 0.50) return metadata_out;
+            if (bw_pressure == 0u && eff_samples >= 16u && eff_prec < 0.45) return metadata_out;
         }
 
         auto dec = lookahead_ctrl_.decide(0, ev.ip, cl_addr, bw_hi, bw, eff_prec, eff_late,
@@ -673,12 +687,12 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             } else if (bw_pressure >= 2u) {
                 bw_policy_.record_hi_bw_drop();
             }
-            return metadata_in;
+            return metadata_out;
         }
 
         if (pc_noisy) {
-            if (bw_hi && eff_prec < 0.75) return metadata_in;
-            if (!bw_hi && eff_prec < 0.40) return metadata_in;
+            if (bw_hi && eff_prec < 0.75) return metadata_out;
+            if (!bw_hi && eff_prec < 0.40) return metadata_out;
             dec.max_lookahead = 1u;
             dec.max_issue = 1u;
             dec.fill_l2 = (!bw_hi && (eff_prec >= 0.45 || bw_policy_.pc_benefits_l2(ev.ip)));
@@ -690,7 +704,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
             if (bw >= 13u || seq_conf < 3u || eff_prec < 0.30 || mshr_occ >= 0.80 ||
                 noisy_neighbor || (bw_policy_.next_probe_ctr() & 127u) != 0u) {
                 bw_policy_.record_hi_bw_drop();
-                return metadata_in;
+                return metadata_out;
             }
             dec.max_lookahead = 1u;
             dec.max_issue = 1u;
@@ -700,7 +714,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
         if (bw_shared_guard && noisy_neighbor && eff_prec < 0.65) {
             bw_policy_.record_mc_neighbor_drop();
-            return metadata_in;
+            return metadata_out;
         }
         const bool fill_l2 = s0_recovery_probe
             ? true
@@ -709,7 +723,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
                   knobs_.mshr_fill_l2_cap, ev.ip);
         if (!fill_l2 && bw_shared_guard) {
             bw_policy_.record_llc_pollute_drop();
-            return metadata_in;
+            return metadata_out;
         }
 
         agent_l2c_ns::TimelinessLeadStreamer::LeadWindow win{
@@ -740,7 +754,7 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
         }
     }
 
-    return metadata_in;
+    return metadata_out;
 }
 
 uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
