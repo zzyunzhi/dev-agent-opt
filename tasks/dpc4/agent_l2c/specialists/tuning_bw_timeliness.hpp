@@ -44,12 +44,16 @@ public:
     }
 
     // Pack 10-bit table index + 6-bit tag check into 16 bits for CreditTracker::CreditEntry
+    // Guarantees non-zero and != TrueBwL2Policy::kZeroPcSig (0xFFFE) for any ip != 0.
     static uint16_t encode_pc_sig(uint64_t ip) {
         if (ip == 0) return 0;
         const uint32_t h = hash_pc(ip);
         const uint16_t idx = static_cast<uint16_t>(h & (NUM_ENTRIES - 1));
         const uint16_t tag = make_tag(h);
-        return static_cast<uint16_t>(idx | ((tag & 0x3Fu) << 10));
+        uint16_t sig = static_cast<uint16_t>(idx | ((tag & 0x3Fu) << 10));
+        if (sig == 0u) sig = 1u;
+        else if (sig == TrueBwL2Policy::kZeroPcSig) sig = 0xFFFDu;
+        return sig;
     }
 
     void on_issue(uint64_t ip) {
@@ -72,6 +76,7 @@ public:
     }
 
     void record_outcome(uint16_t pc_sig, bool is_useful) {
+        if (pc_sig == 0u || pc_sig == TrueBwL2Policy::kZeroPcSig) return;
         const uint8_t tag6 = static_cast<uint8_t>(pc_sig >> 10);
         if (tag6 == 0) return;
         const size_t idx = pc_sig & (NUM_ENTRIES - 1);
@@ -267,14 +272,16 @@ struct BwTimelinessController {
     // Delegates to TrueBwL2Policy::decide_action for true-DRAM-BW L2-first fill routing
     // and saturated-BW hard waste suppression.
     static IssueAction decide_issue_action(double acc, uint16_t samples, uint8_t spec_id,
-                                           uint8_t bucket_id, uint8_t dram_bw,
+                                           uint8_t bucket_id, uint8_t eff_bw,
                                            uint8_t bw_pressure, bool is_prefetch_trigger,
                                            bool pref_fill_l2, double mshr_occ,
                                            double mshr_fill_l2_cap,
-                                           TrueBwL2Policy& bw_policy, uint64_t ip = 0u) {
-        return bw_policy.decide_action(acc, samples, spec_id, bucket_id, dram_bw, bw_pressure,
+                                           TrueBwL2Policy& bw_policy, uint64_t ip = 0u,
+                                           bool victim_relief = false,
+                                           bool forbid_llc_fill = false) {
+        return bw_policy.decide_action(acc, samples, spec_id, bucket_id, eff_bw, bw_pressure,
                                        is_prefetch_trigger, pref_fill_l2, mshr_occ,
-                                       mshr_fill_l2_cap, ip);
+                                       mshr_fill_l2_cap, ip, victim_relief, forbid_llc_fill);
     }
 };
 

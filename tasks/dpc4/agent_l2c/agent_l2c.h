@@ -206,6 +206,9 @@ public:
                     update_counter(slot.spec_id(), slot.bucket_id(), bh, false);
                     pc_filter.record_outcome(slot.pc_sig, false);
                     bw_policy.record_core_outcome(false, bh);
+                    if (slot.pc_sig == agent_l2c_ns::TrueBwL2Policy::kZeroPcSig) {
+                        bw_policy.record_zero_pc_outcome(false);
+                    }
                 }
             }
 
@@ -220,7 +223,7 @@ public:
             touch_mru(set, victim);
         }
 
-        void on_demand(uint64_t cl_addr, uint64_t now_cycle, bool cache_hit,
+        bool on_demand(uint64_t cl_addr, uint64_t now_cycle, bool cache_hit,
                        bool useful_prefetch, uint32_t avg_fill_lat,
                        agent_l2c_ns::PcThrottleFilter& pc_filter,
                        agent_l2c_ns::TrueBwL2Policy& bw_policy) {
@@ -234,7 +237,7 @@ public:
                     if (st == 1u && cache_hit && !useful_prefetch) {
                         // Line was already resident in L2 before prefetch filled (redundant)
                         slot.set_state(4u);
-                        break;
+                        return false;
                     }
                     const uint32_t elapsed = elapsed_cycles(now_cycle, slot.issue_q4);
                     const bool is_late =
@@ -242,14 +245,23 @@ public:
                     const uint8_t s = slot.spec_id();
                     const uint8_t b = slot.bucket_id();
                     const bool bh = slot.bw_hi();
+                    const uint16_t tracked_sig = slot.pc_sig;
                     slot.set_state((st == 1u) ? 2u : 4u);
                     update_counter(s, b, bh, true);
                     update_late(s, b, bh, is_late);
-                    pc_filter.record_outcome(slot.pc_sig, true);
+                    pc_filter.record_outcome(tracked_sig, true);
                     bw_policy.record_core_outcome(true, bh);
-                    break;
+                    if (s == 1u) {
+                        bw_policy.record_stride_timeliness(true, is_late);
+                    }
+                    if (tracked_sig == agent_l2c_ns::TrueBwL2Policy::kZeroPcSig) {
+                        bw_policy.record_zero_pc_outcome(true);
+                        return true;
+                    }
+                    return false;
                 }
             }
+            return false;
         }
 
         // Called on L2C cache fill: returns measured prefetch fill latency (0 if untracked).
