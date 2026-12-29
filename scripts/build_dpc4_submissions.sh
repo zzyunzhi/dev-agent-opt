@@ -59,6 +59,9 @@ cleanup() {
             rm -rf "$CHAMPSIM_DIR/prefetcher/$d"
         fi
     done
+    rm -rf "$CHAMPSIM_DIR/.csconfig/modules/prefetcher" \
+           "$CHAMPSIM_DIR/.csconfig/generated_environment.d" \
+           "$CHAMPSIM_DIR/.csconfig/generated_environment.o"
     rm -rf "$BACKUP_DIR" "$SHIM_DIR"
 }
 trap cleanup EXIT
