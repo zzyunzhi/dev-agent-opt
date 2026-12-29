@@ -1,0 +1,89 @@
+{
+  "cluster_id": "mb_08",
+  "category": "useless_pollution_bucket",
+  "total_events": 8,
+  "distinct_families": 5,
+  "total_impact": 8417.0000,
+  "events": [
+    {
+      "example_id": "SPEC17_605_mcf_s_994B",
+      "family": "SPEC17/605.mcf_s",
+      "category": "useless_pollution_bucket",
+      "impact_score": 3111.0000,
+      "summary": "specialist=ip_stride bucket=2 bw=LOW issued=7525 useful=649 late=2632 useless=3111 acc=10.2%",
+      "current_behavior": "accuracy=1e+01% late_rate=8e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.713492","l2c_mpki":"8.681167","limitbw_ipc":"0.581046","pattern":"low_bw","pc":"specialist:ip_stride:2"}
+    },
+    {
+      "example_id": "Graph_GAP_bc_3",
+      "family": "Graph/GAP/bc",
+      "category": "useless_pollution_bucket",
+      "impact_score": 1644.0000,
+      "summary": "specialist=s6_timeliness_lead_streamer bucket=4 bw=LOW issued=4964 useful=1125 late=1488 useless=1644 acc=26.4%",
+      "current_behavior": "accuracy=3e+01% late_rate=6e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.362860","l2c_mpki":"27.416144","limitbw_ipc":"0.173695","pattern":"low_bw","pc":"specialist:s6_timeliness_lead_streamer:4"}
+    },
+    {
+      "example_id": "gtrace_v2_yankee_yankee_0010",
+      "family": "gtrace_v2/yankee",
+      "category": "useless_pollution_bucket",
+      "impact_score": 1185.0000,
+      "summary": "specialist=next_line bucket=0 bw=LOW issued=8955 useful=3622 late=266 useless=1185 acc=71.4%",
+      "current_behavior": "accuracy=7e+01% late_rate=7%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.497153","l2c_mpki":"9.358329","limitbw_ipc":"0.426849","pattern":"low_bw","pc":"specialist:next_line:0"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_10B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "useless_pollution_bucket",
+      "impact_score": 850.0000,
+      "summary": "specialist=next_line bucket=1 bw=LOW issued=2493 useful=307 late=767 useless=850 acc=16.0%",
+      "current_behavior": "accuracy=2e+01% late_rate=7e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.736644","l2c_mpki":"14.365659","limitbw_ipc":"0.522505","pattern":"low_bw","pc":"specialist:next_line:1"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_10B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "useless_pollution_bucket",
+      "impact_score": 502.0000,
+      "summary": "specialist=next_line bucket=0 bw=LOW issued=3043 useful=1984 late=52 useless=502 acc=78.2%",
+      "current_behavior": "accuracy=8e+01% late_rate=3%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.736644","l2c_mpki":"14.365659","limitbw_ipc":"0.522505","pattern":"low_bw","pc":"specialist:next_line:0"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_10B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "useless_pollution_bucket",
+      "impact_score": 379.0000,
+      "summary": "specialist=ip_stride bucket=2 bw=LOW issued=1187 useful=299 late=265 useless=379 acc=31.7%",
+      "current_behavior": "accuracy=3e+01% late_rate=5e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.736644","l2c_mpki":"14.365659","limitbw_ipc":"0.522505","pattern":"low_bw","pc":"specialist:ip_stride:2"}
+    },
+    {
+      "example_id": "Graph_GAP_bc_3",
+      "family": "Graph/GAP/bc",
+      "category": "useless_pollution_bucket",
+      "impact_score": 375.0000,
+      "summary": "specialist=page_footprint_velocity bucket=5 bw=LOW issued=1385 useful=598 late=343 useless=375 acc=45.4%",
+      "current_behavior": "accuracy=5e+01% late_rate=4e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.362860","l2c_mpki":"27.416144","limitbw_ipc":"0.173695","pattern":"low_bw","pc":"specialist:page_footprint_velocity:5"}
+    },
+    {
+      "example_id": "gtrace_v2_merced_merced_0069",
+      "family": "gtrace_v2/merced",
+      "category": "useless_pollution_bucket",
+      "impact_score": 371.0000,
+      "summary": "specialist=ip_stride bucket=2 bw=LOW issued=1529 useful=594 late=229 useless=371 acc=49.7%",
+      "current_behavior": "accuracy=5e+01% late_rate=3e+01%",
+      "oracle_signal": "raise_confidence_or_throttle_under_bw",
+      "features": {"fullbw_ipc":"0.413522","l2c_mpki":"9.365159","limitbw_ipc":"0.349918","pattern":"low_bw","pc":"specialist:ip_stride:2"}
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "num_minibatches": 4,
+  "minibatches": [
+    {"id": "mb_00", "file": "mb_00.json", "category": "page_cross_miss", "events": 8, "distinct_families": 5, "total_impact": 190694.0000},
+    {"id": "mb_01", "file": "mb_01.json", "category": "useless_pollution_bucket", "events": 3, "distinct_families": 1, "total_impact": 142117.0000},
+    {"id": "mb_02", "file": "mb_02.json", "category": "uncovered_pc_miss", "events": 10, "distinct_families": 4, "total_impact": 105529.0000},
+    {"id": "mb_03", "file": "mb_03.json", "category": "late_prefetch_bucket", "events": 10, "distinct_families": 4, "total_impact": 43739.0000}
+  ]
+}

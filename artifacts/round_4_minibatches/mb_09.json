@@ -1,0 +1,79 @@
+{
+  "cluster_id": "mb_09",
+  "category": "zero_pc_l2_miss",
+  "total_events": 7,
+  "distinct_families": 7,
+  "total_impact": 102930.0000,
+  "events": [
+    {
+      "example_id": "ai_ml_llama2_c_stories42M_3",
+      "family": "ai-ml/stories42M",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 51092.0000,
+      "summary": "PC=0x0 misses=51092 (73.36% of L2 accesses) acc=55962 useful_pf=4870 cross_page=1.9% avg_bw=5.7 avg_gap=21.2",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] sample_page_offsets=[31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46]",
+      "oracle_signal": "oracle_next_deltas={1:53454,4:965,2:179,5:141,3:29} large_deltas=1087 lookahead_2_4_deltas={2:51660,3:50616,4:49433,5:2096}",
+      "features": {"fullbw_ipc":"1.683040","l2c_mpki":"6.639983","limitbw_ipc":"0.625434","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "ai_ml_rwkv_trace_5",
+      "family": "ai-ml/rwkv",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 31630.0000,
+      "summary": "PC=0x0 misses=31630 (16.24% of L2 accesses) acc=33162 useful_pf=676 cross_page=11.6% avg_bw=6.8 avg_gap=90.1",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,44281337,7,2,1,1,350353497,-13,39,1] sample_page_offsets=[53,54,55,56,57,58,59,52,59,61,62,63,24,11,50,51]",
+      "oracle_signal": "oracle_next_deltas={1:21570,2:2076,3:883,-1:549,4:439} large_deltas=3846 lookahead_2_4_deltas={2:16979,3:14820,4:12281,5:2439}",
+      "features": {"fullbw_ipc":"0.669289","l2c_mpki":"77.884961","limitbw_ipc":"0.233630","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "Graph_GAP_sssp_14",
+      "family": "Graph/GAP/sssp",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 8890.0000,
+      "summary": "PC=0x0 misses=8890 (26.46% of L2 accesses) acc=15276 useful_pf=1146 cross_page=44.7% avg_bw=1.9 avg_gap=63.9",
+      "current_behavior": "sample_deltas=[-756194780,8,898165762,-383298572,383298566,-383298603,325914572,-119539186,-206375348,1,162304537,5,-1,220994027,-383298608,206375386] sample_page_offsets=[52,60,62,50,56,13,25,39,51,52,13,18,17,60,12,38]",
+      "oracle_signal": "oracle_next_deltas={1:1044,2:691,3:584,4:556,5:462} large_deltas=6834 lookahead_2_4_deltas={1:667,9:638,8:598,5:592}",
+      "features": {"fullbw_ipc":"1.217991","l2c_mpki":"4.560484","limitbw_ipc":"0.604439","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "Graph_GAP_bfs_3",
+      "family": "Graph/GAP/bfs",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 5478.0000,
+      "summary": "PC=0x0 misses=5478 (21.58% of L2 accesses) acc=24863 useful_pf=19385 cross_page=1.6% avg_bw=1.8 avg_gap=75.8",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,836181570,1,2,1,1,1,1,1,1,1] sample_page_offsets=[58,59,60,61,62,63,1,2,4,5,6,7,8,9,10,11]",
+      "oracle_signal": "oracle_next_deltas={1:24365,2:72,3:25,-2:2,4:1} large_deltas=397 lookahead_2_4_deltas={2:23879,3:23549,4:23176,5:308}",
+      "features": {"fullbw_ipc":"1.060980","l2c_mpki":"0.202499","limitbw_ipc":"0.997199","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "Graph_Ligra_ligra_BFSCC_com_lj_ungraph_g_4ba7c0",
+      "family": "Graph/Ligra/ligra_BFSCC",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 3596.0000,
+      "summary": "PC=0x0 misses=3596 (17.08% of L2 accesses) acc=5379 useful_pf=1466 cross_page=7.1% avg_bw=3.2 avg_gap=141.1",
+      "current_behavior": "sample_deltas=[139455920,-1,-2,-40096598,-170846527,-22,1,-2,-2,167850597,-262019735,40636583,-2,125019791,1,1] sample_page_offsets=[56,55,53,31,32,10,11,9,7,44,21,60,58,9,10,11]",
+      "oracle_signal": "oracle_next_deltas={1:3533,2:373,-1:165,4:147,3:122} large_deltas=383 lookahead_2_4_deltas={2:3067,3:2827,4:2381,5:852}",
+      "features": {"fullbw_ipc":"2.627638","l2c_mpki":"1.287498","limitbw_ipc":"1.666879","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_700B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 1767.0000,
+      "summary": "PC=0x0 misses=1767 (1.89% of L2 accesses) acc=27350 useful_pf=104 cross_page=64.3% avg_bw=0.2 avg_gap=58.0",
+      "current_behavior": "sample_deltas=[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] sample_page_offsets=[15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]",
+      "oracle_signal": "oracle_next_deltas={1:6331,-1:747,2:456,3:221,-2:183} large_deltas=17593 lookahead_2_4_deltas={2:4087,3:3601,4:3442,1:932}",
+      "features": {"fullbw_ipc":"1.259728","l2c_mpki":"0.086500","limitbw_ipc":"1.222322","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    },
+    {
+      "example_id": "gtrace_v2_arizona_arizona_0000",
+      "family": "gtrace_v2/arizona",
+      "category": "zero_pc_l2_miss",
+      "impact_score": 477.0000,
+      "summary": "PC=0x0 misses=477 (12.03% of L2 accesses) acc=3265 useful_pf=2419 cross_page=16.3% avg_bw=0.1 avg_gap=359.3",
+      "current_behavior": "sample_deltas=[603055783,1,5,-603055788,1,1,1,1,1,1,1,534311424,-6,-534311417,1,1] sample_page_offsets=[17,18,23,43,44,45,46,47,48,49,50,50,44,51,52,53]",
+      "oracle_signal": "oracle_next_deltas={1:2189,2:141,3:97,-1:52,-2:51} large_deltas=531 lookahead_2_4_deltas={2:2160,3:2069,4:1768,5:319}",
+      "features": {"fullbw_ipc":"1.702633","l2c_mpki":"0.125000","limitbw_ipc":"1.649757","pattern":"anonymous_zero_pc_stream","pc":"0x0"}
+    }
+  ]
+}

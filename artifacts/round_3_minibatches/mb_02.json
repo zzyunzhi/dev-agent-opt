@@ -1,0 +1,89 @@
+{
+  "cluster_id": "mb_02",
+  "category": "late_prefetch_bucket",
+  "total_events": 8,
+  "distinct_families": 5,
+  "total_impact": 78758.0000,
+  "events": [
+    {
+      "example_id": "ai_ml_llama2_c_stories110M_2",
+      "family": "ai-ml/stories110M",
+      "category": "late_prefetch_bucket",
+      "impact_score": 50212.0000,
+      "summary": "specialist=ip_stride bucket=2 bw=LOW issued=54911 useful=3899 late=50212 useless=447 acc=7.1%",
+      "current_behavior": "accuracy=7% late_rate=9e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"1.637187","l2c_mpki":"8.665474","limitbw_ipc":"0.616825","pattern":"low_bw","pc":"specialist:ip_stride:2"}
+    },
+    {
+      "example_id": "SPEC17_621_wrf_s_6673B",
+      "family": "SPEC17/621.wrf_s",
+      "category": "late_prefetch_bucket",
+      "impact_score": 7996.0000,
+      "summary": "specialist=ip_stride bucket=2 bw=LOW issued=19262 useful=8704 late=7996 useless=151 acc=51.7%",
+      "current_behavior": "accuracy=5e+01% late_rate=5e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"2.043077","l2c_mpki":"1.823994","limitbw_ipc":"0.943925","pattern":"low_bw","pc":"specialist:ip_stride:2"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_202B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "late_prefetch_bucket",
+      "impact_score": 5983.0000,
+      "summary": "specialist=page_bop_spatial bucket=4 bw=LOW issued=15656 useful=7008 late=5983 useless=283 acc=52.8%",
+      "current_behavior": "accuracy=5e+01% late_rate=5e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"1.173058","l2c_mpki":"1.292999","limitbw_ipc":"0.690034","pattern":"low_bw","pc":"specialist:page_bop_spatial:4"}
+    },
+    {
+      "example_id": "SPEC17_621_wrf_s_6673B",
+      "family": "SPEC17/621.wrf_s",
+      "category": "late_prefetch_bucket",
+      "impact_score": 4480.0000,
+      "summary": "specialist=page_delta_sig bucket=4 bw=LOW issued=5089 useful=500 late=4480 useless=2 acc=10.0%",
+      "current_behavior": "accuracy=1e+01% late_rate=9e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"2.043077","l2c_mpki":"1.823994","limitbw_ipc":"0.943925","pattern":"low_bw","pc":"specialist:page_delta_sig:4"}
+    },
+    {
+      "example_id": "ai_ml_stable_diffusion_cpp_v2_1_768_none_be5542",
+      "family": "ai-ml/sd_v2-1_768-nonema-pruned",
+      "category": "late_prefetch_bucket",
+      "impact_score": 3306.0000,
+      "summary": "specialist=page_delta_sig bucket=1 bw=LOW issued=3334 useful=7 late=3306 useless=0 acc=0.2%",
+      "current_behavior": "accuracy=0.2% late_rate=1e+02%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"1.178854","l2c_mpki":"16.865500","limitbw_ipc":"0.750211","pattern":"low_bw","pc":"specialist:page_delta_sig:1"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_202B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "late_prefetch_bucket",
+      "impact_score": 2537.0000,
+      "summary": "specialist=ip_stride bucket=1 bw=LOW issued=7987 useful=4991 late=2537 useless=144 acc=65.1%",
+      "current_behavior": "accuracy=7e+01% late_rate=3e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"1.173058","l2c_mpki":"1.292999","limitbw_ipc":"0.690034","pattern":"low_bw","pc":"specialist:ip_stride:1"}
+    },
+    {
+      "example_id": "Graph_Ligra_ligra_CF_com_lj_ungraph_gcc__982a01",
+      "family": "Graph/Ligra/ligra_CF",
+      "category": "late_prefetch_bucket",
+      "impact_score": 2260.0000,
+      "summary": "specialist=page_delta_sig bucket=4 bw=LOW issued=3310 useful=415 late=2260 useless=0 acc=15.5%",
+      "current_behavior": "accuracy=2e+01% late_rate=8e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"0.948768","l2c_mpki":"5.170995","limitbw_ipc":"0.768900","pattern":"low_bw","pc":"specialist:page_delta_sig:4"}
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_202B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "late_prefetch_bucket",
+      "impact_score": 1984.0000,
+      "summary": "specialist=page_bop_spatial bucket=2 bw=LOW issued=2533 useful=535 late=1984 useless=3 acc=21.2%",
+      "current_behavior": "accuracy=2e+01% late_rate=8e+01%",
+      "oracle_signal": "increase_lookahead_distance_or_issue_earlier",
+      "features": {"fullbw_ipc":"1.173058","l2c_mpki":"1.292999","limitbw_ipc":"0.690034","pattern":"low_bw","pc":"specialist:page_bop_spatial:2"}
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "round_id": "r6",
+  "target_level": "l2c",
+  "gate_split": "train_gate_v2",
+  "baseline_mine": 0.86152,
+  "baseline_gate": 1.09353,
+  "current_mine": 0.87903,
+  "current_gate": 1.11465,
+  "results": [
+    {
+      "branch": "exp/r6-l2c-s4_rl_long_horizon_256ti",
+      "commit": "6f3da731fa0a3e053c2467b3d274aad5b8803d05",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r6_l2c_s4_rl_long_horizon_256ti",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r6_l2c_s4_rl_long_horizon_256ti",
+      "ok": true,
+      "storage_bytes": 129568,
+      "summary": "Implemented the Long-Horizon Non-Locking 256-Tile RL Offset Engine (s4) with lossless s3 SoA packing on branch exp/r6-l2c-s4_rl_long_horizon_256ti. (1) Compacted PageBopSpatialSpecialist (s3_page_bop_spatial.hpp) from 30,784 B to 25,920 B (-4,864 B) with zero behavioral change via SphtBits/SphtMeta and rr_tags_/rr_off_valid_ SoA packing ordered by descending alignment. (2) Expanded RLTileOffsetSpecialist (s4_rl_tile_offset.hpp) from 18,752 B to 26,432 B (+7,680 B; net +2,816 B across agent_l2c, HW_STORAGE_BYTES = 129,568 B <= 131,072 B static_assert verified): doubled q_pc_ (128->256) and q_zeropc_ (64->128) while keeping q_pc_delta_ at 128; eliminated positive NO_PREFETCH rewards with strict q[0] <= 0 and [-48, 120] clamping and 1024-cycle nopf_tbl_ timeout; removed the self-sabotaging -24 OOB penalty while preserving strict 4KB physical-page containment; tuned TD rate to >>5 (min step +/-1 for |err|>=6), softened unused penalties (-24/-10), raised eval_tbl_ stale_thresh to clamp(avg_fill_lat*8, 1536, 8192) with 2x guard for filled_l2 entries, and strengthened passive recovery (ql<18, cap 14); added O(1)-amortized 1024-row Q-table mean reversion every 64 accesses and 8-bit Galois LFSR bounded low-BW exploration strictly gated to dram_bw < 10. Built cleanly with zero warnings in agent_l2c and evaluated on train_mine: 0.879983 geomean (14/14 ok, beating 0.87903 baseline and 0.86152 Pythia; mean FullBW IPC 1.3697, LimitBW IPC 0.9350, L2C PF accuracy 79.01%).",
+      "train_mine_score": 0.879983,
+      "target_level": "l2c",
+      "train_mine_verified": 0.879983,
+      "train_gate_score": 1.113476,
+      "gate_fullbw_ipc": 1.761621,
+      "gate_limitbw_ipc": 1.442675,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    },
+    {
+      "branch": "exp/r6-l2c-credit_o4_mc_bw_guard",
+      "commit": "b03f13249eb2517539646bf99a403bc5d920bfda",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r6_l2c_credit_o4_mc_bw_guard",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r6_l2c_credit_o4_mc_bw_guard",
+      "ok": true,
+      "storage_bytes": 127776,
+      "summary": "Implemented O(4) 512-entry wrap-safe set-associative CreditTracker (+1,024 B: 4,096 B -> 5,120 B; total HW_STORAGE_BYTES = 127,776 B <= 131,072 B, static_assert verified), periodic half-life aging on CreditTracker counters, PcThrottleFilter (+0 B), and TrueBwL2Policy core outcome windows (+0 B), and the dram_bw>=11 / bw_pressure>=3 4C MC shared-DRAM/LLC noisy-neighbor guard with <45% hard waste cut, FillLLC shutoff, and s0/s1/s4 dispatch alignment while keeping FullBW (dram_bw < 10 && bw_pressure <= 1) untouched and making zero edits to s0..s6. Achieved train_mine geomean score 0.879773 (14/14 ok; beats 0.87903 baseline and 0.86152 Pythia; run 1: 0.879371 -> run 2: 0.879773 after state-specific staleness victim selection, recovery-probe preservation, and core-window periodic decay).",
+      "train_mine_score": 0.879773,
+      "target_level": "l2c",
+      "train_mine_verified": 0.879773,
+      "train_gate_score": 1.114124,
+      "gate_fullbw_ipc": 1.765507,
+      "gate_limitbw_ipc": 1.441026,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    },
+    {
+      "branch": "exp/r6-l2c-s6_s5_timeliness_polluti",
+      "commit": "5598186c6e3946be1f4e365e01b3c45925024b7a",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r6_l2c_s6_s5_timeliness_polluti",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r6_l2c_s6_s5_timeliness_polluti",
+      "ok": true,
+      "storage_bytes": 126752,
+      "summary": "Implemented Per-Stream Closed-Loop Timeliness Frontier & Pollution-Gated Velocity/Spatial Engine in s6_timeliness_lead_streamer.hpp, s5_page_footprint_velocity.hpp, and s5/s6 call-site wiring in agent_l2c.cc (+0 B net storage; HW_STORAGE_BYTES == 126,752 B static_assert verified; zero edits to agent_l2c.h, s0-s4, CreditTracker, PcThrottleFilter, or TrueBwL2Policy; strict intra-4KB physical page invariant and zero static mutable state preserved). Activated dormant s6 StreamDensityEntry per-stream useful/total/late tracking with O(1) 256-access half-life aging and TimelinessState access_cnt/s6_throttled_cnt, separated hi/lo-conf credit queries in both s6 and s5 to eliminate bucket aliasing, added closed-loop accuracy-gated velocity/SFPT suppression and O(1) 1,024-access SFPT confidence aging in s5, upgraded OoO gap stride resilience for stride-1/2 multiples, and extended s6 Part B late-offset extrapolation to stride-coherent high-conf s2/s4 under non-congested DRAM BW (bp<=1 && dram_bw<9). Train_mine geomean improved from 0.878402 (Run 1) to 0.878801 (Run 2) vs 0.879029 incumbent (-0.026%) and 0.861518 Pythia (+2.01%), raising mean L2C PF accuracy 79.08%->80.21%, lowering mean L2C MPKI 4.9675->4.9295, and boosting GAP/pr (+1.13%), charlie (+0.59%), xalancbmk (+0.45%), nab_s (+0.27%), arizona (+0.26%), merced (+0.25%), and mcf_s (+0.03%), while higher lead caps (20-24) slightly increased early-eviction LLC MPKI on stories110M (-1.68%) and lbm_s (-1.03%).",
+      "train_mine_score": 0.878801,
+      "target_level": "l2c",
+      "train_mine_verified": 0.878801,
+      "train_gate_score": 1.117558,
+      "gate_fullbw_ipc": 1.764308,
+      "gate_limitbw_ipc": 1.443838,
+      "constraints_ok": true,
+      "decision": "PASS_STAGE1"
+    }
+  ]
+}

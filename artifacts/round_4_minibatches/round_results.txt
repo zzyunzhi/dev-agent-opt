@@ -1,0 +1,53 @@
+[r4_credit_pollution_guard] (exp/r4-credit_pollution_guard @ 1404f37, 110624B): train_mine=0.79600 (1.017x vs Pythia) | train_gate=1.59361 (0.984x vs Pythia) | gate_full=2.1888 gate_lim=1.8951
+[r4_pc_multidelta_cycle] (exp/r4-pc_multidelta_cycle @ b31007b, 111408B): train_mine=0.79564 (1.016x vs Pythia) | train_gate=1.59584 (0.985x vs Pythia) | gate_full=2.1943 gate_lim=1.8898
+[r4_timeliness_lead_streamer] (exp/r4-timeliness_lead_streamer @ dffecc4, 107872B): train_mine=0.79948 (1.021x vs Pythia) | train_gate=1.59716 (0.986x vs Pythia) | gate_full=2.1989 gate_lim=1.8879
+[
+  {
+    "tag": "r4_credit_pollution_guard",
+    "branch": "exp/r4-credit_pollution_guard",
+    "commit": "1404f37",
+    "storage_bytes": 110624,
+    "notes": "R4 1024-entry 4-way wrap-safe CreditTracker + ContextPollutionGuard + FullBW kill-switch (110624B)",
+    "train_mine": 0.796004,
+    "train_gate": 1.593609,
+    "mine_full": 1.155131,
+    "mine_lim": 0.776235,
+    "gate_full": 2.188787,
+    "gate_lim": 1.895075,
+    "vs_pythia_mine": 1.0168027080539055,
+    "vs_pythia_gate": 0.9836673623160496,
+    "constraints_ok": true
+  },
+  {
+    "tag": "r4_pc_multidelta_cycle",
+    "branch": "exp/r4-pc_multidelta_cycle",
+    "commit": "b31007b",
+    "storage_bytes": 111408,
+    "notes": "R4 s4 PC Multi-Delta Cycle Unroller + dual-feature signed-Q + zero-PC cycle tracker (111408B)",
+    "train_mine": 0.795638,
+    "train_gate": 1.595844,
+    "mine_full": 1.15546,
+    "mine_lim": 0.776428,
+    "gate_full": 2.19428,
+    "gate_lim": 1.889816,
+    "vs_pythia_mine": 1.016335185540014,
+    "vs_pythia_gate": 0.9850469331861792,
+    "constraints_ok": true
+  },
+  {
+    "tag": "r4_timeliness_lead_streamer",
+    "branch": "exp/r4-timeliness_lead_streamer",
+    "commit": "dffecc4",
+    "storage_bytes": 107872,
+    "notes": "R4 s6 Physics-Based Timeliness Lead Engine + 64b touched_mask + Zero-PC streamer (107872B)",
+    "train_mine": 0.799475,
+    "train_gate": 1.597155,
+    "mine_full": 1.168526,
+    "mine_lim": 0.777103,
+    "gate_full": 2.198905,
+    "gate_lim": 1.887893,
+    "vs_pythia_mine": 1.0212365076323688,
+    "vs_pythia_gate": 0.9858561579784565,
+    "constraints_ok": true
+  }
+]

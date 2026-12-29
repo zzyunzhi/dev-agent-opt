@@ -1,0 +1,104 @@
+{
+  "cluster_id": "mb_01",
+  "category": "l1d_cross_page_virtual_miss",
+  "distinct_families": 6,
+  "total_impact": 40157.0,
+  "events": [
+    {
+      "example_id": "gtrace_v2_yankee_yankee_0057",
+      "family": "gtrace_v2/yankee",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 13429.0,
+      "summary": "l1d_total_misses=24281 cross_page_misses=10320 page_edge_misses(off<=3|>=60)=3109",
+      "current_behavior": "cross_page_vpage_deltas={1:668,-1:307,2:147,3:93,-2:85,4:68,-3:67,8:54} cross_page_cl_deltas={35:49,1:27,9:26,13:25,12:24,50:24,112:20,25:20}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "0.415746",
+        "limitbw_ipc": "0.366615",
+        "l1d_mpki": "11.599",
+        "llc_mpki": "6.337",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_merced_merced_0068",
+      "family": "gtrace_v2/merced",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 10928.0,
+      "summary": "l1d_total_misses=41287 cross_page_misses=6806 page_edge_misses(off<=3|>=60)=4122",
+      "current_behavior": "cross_page_vpage_deltas={1:504,-1:262,2:159,6:92,-2:75,3:60,5:55,-7:52} cross_page_cl_deltas={3:55,8:39,120:34,4:33,-120:30,2:27,1:19,9:17}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "0.369648",
+        "limitbw_ipc": "0.313413",
+        "l1d_mpki": "9.928",
+        "llc_mpki": "10.018",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    },
+    {
+      "example_id": "SPEC17_623_xalancbmk_s_165B",
+      "family": "SPEC17/623.xalancbmk_s",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 7796.0,
+      "summary": "l1d_total_misses=13602 cross_page_misses=2973 page_edge_misses(off<=3|>=60)=4823",
+      "current_behavior": "cross_page_vpage_deltas={1:2796,7:9,2:7,5:6,3:4,-2:4,4:3,-7:2} cross_page_cl_deltas={6:1621,7:724,25:386,1:50,98:6,66:5,48:2,38:1}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "1.600294",
+        "limitbw_ipc": "1.099385",
+        "l1d_mpki": "6.801",
+        "llc_mpki": "0.346",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    },
+    {
+      "example_id": "Graph_GAP_pr_3",
+      "family": "Graph/GAP/pr",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 7724.0,
+      "summary": "l1d_total_misses=17206 cross_page_misses=556 page_edge_misses(off<=3|>=60)=7168",
+      "current_behavior": "cross_page_vpage_deltas={1:556} cross_page_cl_deltas={1:547,2:9}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "2.740044",
+        "limitbw_ipc": "0.971018",
+        "l1d_mpki": "6.692",
+        "llc_mpki": "0.706",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    },
+    {
+      "example_id": "ai_ml_stable_diffusion_cpp_v1_5_pruned_emaonly_1",
+      "family": "ai-ml/sd_v1-5-pruned-emaonly",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 238.0,
+      "summary": "l1d_total_misses=674 cross_page_misses=27 page_edge_misses(off<=3|>=60)=211",
+      "current_behavior": "cross_page_vpage_deltas={1:27} cross_page_cl_deltas={1:27}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "3.671658",
+        "limitbw_ipc": "3.469710",
+        "l1d_mpki": "0.337",
+        "llc_mpki": "0.055",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    },
+    {
+      "example_id": "SPEC17_654_roms_s_1613B",
+      "family": "SPEC17/654.roms_s",
+      "category": "l1d_cross_page_virtual_miss",
+      "impact_score": 42.0,
+      "summary": "l1d_total_misses=623 cross_page_misses=27 page_edge_misses(off<=3|>=60)=15",
+      "current_behavior": "cross_page_vpage_deltas={1:14,2:13} cross_page_cl_deltas={1:14,96:7,97:6}",
+      "oracle_signal": "l1d_virtual_cross_page_stream_or_next_page_prefetch",
+      "features": {
+        "fullbw_ipc": "1.470740",
+        "limitbw_ipc": "1.464045",
+        "l1d_mpki": "0.311",
+        "llc_mpki": "0.019",
+        "pattern": "l1d_virtual_cross_page"
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "round_id": "r2",
+  "baseline_mine": 1.26427,
+  "baseline_gate": 1.62007,
+  "current_mine": 1.28056,
+  "current_gate": 1.57329,
+  "results": [
+    {
+      "branch": "exp/r2-page_delta_sig",
+      "commit": "9b07dd8",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r2_page_delta_sig",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r2_page_delta_sig",
+      "ok": true,
+      "storage_bytes": 53328,
+      "summary": "Implemented PageDeltaSigSpecialist (spec_id=2, 32,768 B exact: 256x4x16B PHT + 4096x4B DPT) in tasks/dpc4/agent_l2c/specialists/s2_page_delta_sig.hpp and wired it into agent_l2c.h/agent_l2c.cc (total HW_STORAGE_BYTES = 53,328 B <= 131,072 B, compile-time static_assert verified). Uses a bijective 12-bit 3-delta signature, multiplicative path confidence, dual-candidate (delta_a/delta_b) intra-page correlation, zero-storage 2-delta/1-delta suffix fallback via last_delta, L2-eviction pass-reset on seen_mask, strict (pf_cl_addr >> 6) == ev.page enforcement at both specialist and issue choke point, and clean CreditTracker + BwTimelinessController integration. Evaluated strictly on train_mine (2 runs): v1 achieved 1.287069 (85.1% L2C PF acc) and v2 improved every mean metric to 1.287891 (+0.57% over 1.28056 baseline, +1.87% over 1.26427 Pythia; FullBW IPC 1.636543, LimitBW IPC 1.314325, L2C PF accuracy 87.34%, L2C MPKI 5.18).",
+      "train_mine_score": 1.287891,
+      "train_mine_verified": 1.287891,
+      "train_gate_score": 1.575263,
+      "gate_fullbw_ipc": 2.176657,
+      "gate_limitbw_ipc": 1.873,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    },
+    {
+      "branch": "exp/r2-page_bop_spatial",
+      "commit": "e052fce",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r2_page_bop_spatial",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r2_page_bop_spatial",
+      "ok": true,
+      "storage_bytes": 51344,
+      "summary": "Implemented Specialist 3 (PageBopSpatialSpecialist, 30,784 B) in tasks/dpc4/agent_l2c/specialists/s3_page_bop_spatial.hpp and integrated it into agent_l2c.h and agent_l2c.cc (total HW_STORAGE_BYTES = 51,344 B <= 131,072 B, compile-time verified via static_assert). Combines a strictly intra-4KB-page bidirectional Best-Offset learner (24 offsets in [-24, +24], 256-entry RR) with an O(1) bitwise-parallel 2-bit-confidence Regional Spatial Footprint Table (128x2 APAT + 512x2 SPHT) supporting both regular and zero-PC (ip==0) streams. Key integration improvements: hashed SPHT set indexing to avoid set-aliasing on offset==0 entries, non-colliding zero-PC signature space, nearest-to-trigger high-confidence-first SPHT bit emission, unique-line APAT counting, cold-start precision seeding/probing under saturated BW so LimitBW buckets do not deadlock at the 0.25 Jeffreys prior, strict (pf_cl_addr >> 6) == ev.page enforcement, and ResidualProbe flush registration. On train_mine (9 traces, 500K warmup / 2M sim), achieved geomean score 1.286475 (+0.46% over current best 1.28056; +1.76% over Pythia 1.26427; mean fullbw_ipc=1.644385, limitbw_ipc=1.309422, l2c_pf_accuracy=0.875593). A second iteration testing trigger-relative 256B-phase SPHT and stricter round-normalized BOP thresholds scored 1.285172 (regressing mcf LimitBW and BellmanFord FullBW), so the higher-scoring v1 implementation (1.286475) was retained, rebuilt warning-free, and committed as e052fce on exp/r2-page_bop_spatial.",
+      "train_mine_score": 1.286475,
+      "train_mine_verified": 1.286475,
+      "train_gate_score": 1.582174,
+      "gate_fullbw_ipc": 2.184451,
+      "gate_limitbw_ipc": 1.872101,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    },
+    {
+      "branch": "exp/r2-adaptive_lookahead",
+      "commit": "c8408c0",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r2_adaptive_lookahead",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r2_adaptive_lookahead",
+      "ok": true,
+      "storage_bytes": 24720,
+      "summary": "Implemented AdaptiveLookaheadController (4,160 B exact, total HW_STORAGE_BYTES = 24,720 B <= 131,072 B) in tasks/dpc4/agent_l2c/specialists/tuning_adaptive_lookahead.hpp and wired it into agent_l2c.h, agent_l2c.cc, and s1_ip_stride.hpp. Key mechanisms: (1) closed-loop timeliness-driven lookahead scaling (+4..+8 FullBW, +4..+6 LimitBW) with hysteresis hold, fill-latency elevation tracking (fill_lat_ewma vs base_lat_ewma), and forward-order issue pacing (2-4 lines/demand ramp, 1 line/demand steady state) strictly clamped to (pf_cl >> 6) == ev.page; (2) 256-entry intra-4KB-page sequentiality filter (PageSeqFilter) + BW/timely-accuracy/MSHR/per-PC noisy gating with LLC-only routing (fill_l2=false) for marginal streams and anti-deadlock sparse LLC probing; (3) clean telemetry bucket selection across late-miss to timely-hit transitions. Evaluated strictly on train_mine (2 runs): Iter 1 scored 1.290544; Iter 2 (fixing low-precision <0.50 L2 fill/lookahead leak and per-PC noisy clamping) scored 1.296213 (+1.22% over Round-1 1.28056, +2.53% over Pythia RL 1.26427), with major gains on SPEC17/605.mcf (0.5614 -> 0.6124, +9.09%), Graph/Ligra/BellmanFord (1.4060 -> 1.4510, +3.20%), and Graph/Ligra/BFSCC (0.9762 -> 0.9879, +1.20%).",
+      "train_mine_score": 1.296213,
+      "train_mine_verified": 1.296213,
+      "train_gate_score": 1.577997,
+      "gate_fullbw_ipc": 2.181338,
+      "gate_limitbw_ipc": 1.878791,
+      "constraints_ok": true,
+      "decision": "ACCEPT_CANDIDATE"
+    }
+  ]
+}

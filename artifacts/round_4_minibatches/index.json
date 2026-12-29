@@ -1,0 +1,17 @@
+{
+  "num_minibatches": 12,
+  "minibatches": [
+    {"id": "mb_00", "file": "mb_00.json", "category": "intra_page_spatial_miss", "events": 7, "distinct_families": 7, "total_impact": 324491.0000},
+    {"id": "mb_01", "file": "mb_01.json", "category": "intra_page_spatial_miss", "events": 6, "distinct_families": 6, "total_impact": 154347.0000},
+    {"id": "mb_02", "file": "mb_02.json", "category": "late_prefetch_bucket", "events": 8, "distinct_families": 3, "total_impact": 128269.0000},
+    {"id": "mb_03", "file": "mb_03.json", "category": "late_prefetch_bucket", "events": 8, "distinct_families": 6, "total_impact": 80129.0000},
+    {"id": "mb_04", "file": "mb_04.json", "category": "late_prefetch_bucket", "events": 8, "distinct_families": 4, "total_impact": 71752.0000},
+    {"id": "mb_05", "file": "mb_05.json", "category": "late_prefetch_bucket", "events": 8, "distinct_families": 3, "total_impact": 42605.0000},
+    {"id": "mb_06", "file": "mb_06.json", "category": "uncovered_pc_miss", "events": 8, "distinct_families": 5, "total_impact": 111817.0000},
+    {"id": "mb_07", "file": "mb_07.json", "category": "uncovered_pc_miss", "events": 8, "distinct_families": 5, "total_impact": 104456.0000},
+    {"id": "mb_08", "file": "mb_08.json", "category": "uncovered_pc_miss", "events": 8, "distinct_families": 5, "total_impact": 67791.0000},
+    {"id": "mb_09", "file": "mb_09.json", "category": "zero_pc_l2_miss", "events": 7, "distinct_families": 7, "total_impact": 102930.0000},
+    {"id": "mb_10", "file": "mb_10.json", "category": "zero_pc_l2_miss", "events": 6, "distinct_families": 6, "total_impact": 84476.0000},
+    {"id": "mb_11", "file": "mb_11.json", "category": "useless_pollution_bucket", "events": 3, "distinct_families": 1, "total_impact": 1330.0000}
+  ]
+}

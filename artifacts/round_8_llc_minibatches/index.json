@@ -1,0 +1,53 @@
+{
+  "num_minibatches": 6,
+  "minibatches": [
+    {
+      "id": "mb_00",
+      "file": "mb_00.json",
+      "category": "llc_intra_page_miss",
+      "events": 8,
+      "distinct_families": 7,
+      "total_impact": 300976.0
+    },
+    {
+      "id": "mb_01",
+      "file": "mb_01.json",
+      "category": "llc_intra_page_miss",
+      "events": 5,
+      "distinct_families": 4,
+      "total_impact": 63.0
+    },
+    {
+      "id": "mb_02",
+      "file": "mb_02.json",
+      "category": "llc_uncovered_pc_miss",
+      "events": 8,
+      "distinct_families": 5,
+      "total_impact": 282493.0
+    },
+    {
+      "id": "mb_03",
+      "file": "mb_03.json",
+      "category": "llc_uncovered_pc_miss",
+      "events": 8,
+      "distinct_families": 3,
+      "total_impact": 4798.0
+    },
+    {
+      "id": "mb_04",
+      "file": "mb_04.json",
+      "category": "llc_uncovered_pc_miss",
+      "events": 8,
+      "distinct_families": 4,
+      "total_impact": 1843.0
+    },
+    {
+      "id": "mb_05",
+      "file": "mb_05.json",
+      "category": "llc_uncovered_pc_miss",
+      "events": 3,
+      "distinct_families": 3,
+      "total_impact": 314.0
+    }
+  ]
+}
