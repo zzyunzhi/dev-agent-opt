@@ -7,6 +7,7 @@
 
 void agent_llc::prefetcher_initialize() {
     cycle_ = 0;
+    sms_.initialize();
     if (const char* w = std::getenv("AGENTOPT_WARMUP_HINT")) {
         warmup_hint_ = std::strtoull(w, nullptr, 10);
     }
@@ -20,13 +21,15 @@ void agent_llc::prefetcher_initialize() {
 uint32_t agent_llc::prefetcher_cache_operate(champsim::address addr, champsim::address ip,
                                              uint8_t cache_hit, bool useful_prefetch,
                                              access_type type, uint32_t metadata_in) {
+    const uint8_t bw = get_dram_bw();
     if (probe_) {
         const long long retired = get_retired_insts(0);
         const bool in_roi = (retired >= static_cast<long long>(warmup_hint_));
         probe_->on_access(addr.to<uint64_t>(), ip.to<uint64_t>(), cache_hit, useful_prefetch,
-                          get_dram_bw(), type == access_type::PREFETCH, in_roi);
+                          bw, type == access_type::PREFETCH, in_roi);
     }
-    // R0 starts strictly at parity with official DPC-4 LLC='no'
+    sms_.on_operate(intern_, addr.to<uint64_t>(), ip.to<uint64_t>(), cache_hit, useful_prefetch,
+                    type, bw);
     return metadata_in;
 }
 
