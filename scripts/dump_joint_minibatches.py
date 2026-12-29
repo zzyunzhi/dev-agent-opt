@@ -184,12 +184,16 @@ def probe_4c_mix(job):
     env["AGENTOPT_WARMUP_HINT"] = str(w)
 
     paths = [t["path"] for t in mt]
-    p1 = subprocess.run([str(cand4c_bin), "--warmup-instructions", str(w), "--simulation-instructions", str(s),
-                         "--json", str(jf_c)] + paths, env=env, capture_output=True, text=True)
-    p2 = subprocess.run([str(BLD_BIN / "4C.baseline"), "--warmup-instructions", str(w), "--simulation-instructions", str(s),
-                         "--json", str(jf_b)] + paths, capture_output=True, text=True)
-    if p1.returncode != 0 or p2.returncode != 0:
-        raise RuntimeError(f"4C probe failed {mname}: {p1.stderr[-200:]} {p2.stderr[-200:]}")
+    if not (jf_c.exists() and Path(f"{out_l1}.cpu0").exists()):
+        p1 = subprocess.run([str(cand4c_bin), "--warmup-instructions", str(w), "--simulation-instructions", str(s),
+                             "--json", str(jf_c)] + paths, env=env, capture_output=True, text=True)
+        if p1.returncode != 0:
+            raise RuntimeError(f"4C probe failed {mname}: {p1.stderr[-200:]}")
+    if not jf_b.exists():
+        p2 = subprocess.run([str(BLD_BIN / "4C.baseline"), "--warmup-instructions", str(w), "--simulation-instructions", str(s),
+                             "--json", str(jf_b)] + paths, capture_output=True, text=True)
+        if p2.returncode != 0:
+            raise RuntimeError(f"4C base probe failed {mname}: {p2.stderr[-200:]}")
 
     dc = json.loads(jf_c.read_text())[0]
     db = json.loads(jf_b.read_text())[0]
@@ -207,10 +211,17 @@ def probe_4c_mix(job):
     # Shared LLC + DRAM stats
     c_llc = dc["roi"]["LLC"]
     b_llc = db["roi"]["LLC"]
-    c_dram = dc["roi"].get("DRAM", {})
-    b_dram = db["roi"].get("DRAM", {})
-    dram_c_info = {k: {kk: vv for kk, vv in v.items() if "CONGESTED" in kk or "ROW_BUFFER" in kk} for k, v in c_dram.items() if isinstance(v, dict)}
-    dram_b_info = {k: {kk: vv for kk, vv in v.items() if "CONGESTED" in kk or "ROW_BUFFER" in kk} for k, v in b_dram.items() if isinstance(v, dict)}
+    c_dram = dc["roi"].get("DRAM", [])
+    b_dram = db["roi"].get("DRAM", [])
+    def fmt_dram(dr):
+        items = dr if isinstance(dr, list) else (list(dr.values()) if isinstance(dr, dict) else [])
+        out = []
+        for idx, ch in enumerate(items):
+            if isinstance(ch, dict):
+                out.append({f"ch{idx}": {kk: vv for kk, vv in ch.items() if "CONGEST" in kk.upper() or "ROW_BUFFER" in kk.upper() or "RQ" in kk.upper()}})
+        return out
+    dram_c_info = fmt_dram(c_dram)
+    dram_b_info = fmt_dram(b_dram)
 
     events = []
     for ci_idx in range(4):
