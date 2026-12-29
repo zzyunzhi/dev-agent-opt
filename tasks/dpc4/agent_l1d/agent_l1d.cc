@@ -17,7 +17,11 @@ void agent_l1d::prefetcher_initialize()
 {
   if (const char* w = std::getenv("AGENTOPT_WARMUP_HINT")) warmup_hint_ = std::strtoull(w, nullptr, 10);
   if (const char* out = std::getenv("AGENTOPT_L1D_RESIDUAL_OUT")) {
-    if (out[0] != '\0') probe_ = std::make_unique<agent_l1d_ns::L1dResidualProbe>(out);
+    if (out[0] != '\0') {
+      std::string p(out);
+      if (NUM_CPUS > 1) p += ".cpu" + std::to_string(intern_->cpu);
+      probe_ = std::make_unique<agent_l1d_ns::L1dResidualProbe>(p);
+    }
   }
 
   l1d_init_current_pages_table();
@@ -36,7 +40,7 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
   const uint8_t dram_bw = get_dram_bw();
   const bool is_prefetch = (type == access_type::PREFETCH);
   if (probe_) {
-    const bool in_roi = (get_retired_insts(0) >= static_cast<long long>(warmup_hint_));
+    const bool in_roi = (get_retired_insts(static_cast<uint8_t>(intern_->cpu)) >= static_cast<long long>(warmup_hint_));
     probe_->on_access(addr, ip, cache_hit, useful_prefetch, dram_bw, is_prefetch, in_roi);
   }
 

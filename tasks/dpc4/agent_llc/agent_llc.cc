@@ -23,8 +23,13 @@ uint32_t agent_llc::prefetcher_cache_operate(champsim::address addr, champsim::a
                                              access_type type, uint32_t metadata_in) {
     const uint8_t bw = get_dram_bw();
     if (probe_) {
-        const long long retired = get_retired_insts(0);
-        const bool in_roi = (retired >= static_cast<long long>(warmup_hint_));
+        bool in_roi = true;
+        for (uint8_t c = 0; c < static_cast<uint8_t>(NUM_CPUS); ++c) {
+            if (get_retired_insts(c) < static_cast<long long>(warmup_hint_)) {
+                in_roi = false;
+                break;
+            }
+        }
         probe_->on_access(addr.to<uint64_t>(), ip.to<uint64_t>(), cache_hit, useful_prefetch,
                           bw, type == access_type::PREFETCH, in_roi);
     }

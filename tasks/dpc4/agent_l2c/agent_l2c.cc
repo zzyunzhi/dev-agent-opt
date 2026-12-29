@@ -54,7 +54,9 @@ void agent_l2c::prefetcher_initialize() {
 
     if (const char* out = std::getenv("AGENTOPT_RESIDUAL_OUT")) {
         if (out[0] != '\0') {
-            probe_ = std::make_unique<agent_l2c_ns::ResidualProbe>(out);
+            std::string p(out);
+            if (NUM_CPUS > 1) p += ".cpu" + std::to_string(intern_->cpu);
+            probe_ = std::make_unique<agent_l2c_ns::ResidualProbe>(p);
         }
     }
 }
@@ -104,9 +106,9 @@ uint32_t agent_l2c::prefetcher_cache_operate(champsim::address addr, champsim::a
     }
 
     // Out-of-band residual probe (only active on train_mine; NEVER read by prefetcher!)
-    const long long retired = get_retired_insts(0);
-    const bool in_roi = (retired >= static_cast<long long>(warmup_hint_));
     if (probe_) {
+        const long long retired = get_retired_insts(static_cast<uint8_t>(intern_->cpu));
+        const bool in_roi = (retired >= static_cast<long long>(warmup_hint_));
         probe_->on_demand_outcome(cl_addr, cache_hit != 0, useful_prefetch, in_roi);
         probe_->on_access(ev, static_cast<uint64_t>(std::max<long long>(0, retired)), warmup_hint_);
     }
@@ -766,7 +768,7 @@ uint32_t agent_l2c::prefetcher_cache_fill(champsim::address addr, long, long,
     }
 
     if (probe_) {
-        const bool in_roi = (get_retired_insts(0) >= static_cast<long long>(warmup_hint_));
+        const bool in_roi = (get_retired_insts(static_cast<uint8_t>(intern_->cpu)) >= static_cast<long long>(warmup_hint_));
         probe_->on_evict_unused(evicted_cl, in_roi);
     }
     return metadata_in;

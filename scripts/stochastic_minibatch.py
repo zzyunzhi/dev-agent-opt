@@ -192,15 +192,13 @@ def pick_diverse(items: list[dict], k: int, rng: random.Random, max_size_mb: flo
 
     picked = []
     # Round-robin across distinct families first for maximum workload diversity
+    # Sample uniformly across the full eligible family (no smallest-4 bias!)
     idx = 0
     while len(picked) < k and fams:
         fm = fams[idx % len(fams)]
         cand_list = by_fam[fm]
         if cand_list:
-            # Prefer smaller-to-medium traces within family to keep disk/sim snappy
-            cand_list.sort(key=lambda x: x["size_bytes"])
-            window = cand_list[:min(4, len(cand_list))]
-            choice = rng.choice(window)
+            choice = rng.choice(cand_list)
             picked.append(choice)
             cand_list.remove(choice)
             if not cand_list:
@@ -212,12 +210,15 @@ def pick_diverse(items: list[dict], k: int, rng: random.Random, max_size_mb: flo
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--round-id", required=True, help="e.g. r3, r4, r5")
-    ap.add_argument("--seed", type=int, default=303)
-    ap.add_argument("--n-spec", type=int, default=4)
-    ap.add_argument("--n-graph", type=int, default=4)
-    ap.add_argument("--n-aiml", type=int, default=3)
-    ap.add_argument("--n-gtrace", type=int, default=3)
+    ap.add_argument("--round-id", required=True, help="e.g. r3, r4, r5, r9")
+    ap.add_argument("--seed", type=int, default=909)
+    # Closer to official DPC-4 suite proportions (59% gtrace_v2, 15% SPEC17, 13% ai-ml, 13% Graph):
+    # Default 16 traces = 8 gtrace_v2 (50%) + 3 SPEC17 (19%) + 3 Graph (19%) + 2 ai-ml (12.5%)
+    ap.add_argument("--n-spec", type=int, default=3)
+    ap.add_argument("--n-graph", type=int, default=3)
+    ap.add_argument("--n-aiml", type=int, default=2)
+    ap.add_argument("--n-gtrace", type=int, default=8)
+    ap.add_argument("--gtrace-max-mb", type=float, default=5500.0)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--download", action="store_true")
     args = ap.parse_args()
@@ -245,11 +246,11 @@ def main():
             by_suite[x["suite"]].append(x)
 
         selected = []
-        selected += pick_diverse(by_suite["SPEC17"], args.n_spec, rng, max_size_mb=850,
+        selected += pick_diverse(by_suite["SPEC17"], args.n_spec, rng, max_size_mb=1200,
                                  prefer_families=SPEC_HIGH_MPKI_FAMILIES)
-        selected += pick_diverse(by_suite["Graph"], args.n_graph, rng, max_size_mb=1200)
-        selected += pick_diverse(by_suite["ai-ml"], args.n_aiml, rng, max_size_mb=1600)
-        selected += pick_diverse(by_suite["gtrace_v2"], args.n_gtrace, rng, max_size_mb=3200)
+        selected += pick_diverse(by_suite["Graph"], args.n_graph, rng, max_size_mb=1600)
+        selected += pick_diverse(by_suite["ai-ml"], args.n_aiml, rng, max_size_mb=3200)
+        selected += pick_diverse(by_suite["gtrace_v2"], args.n_gtrace, rng, max_size_mb=args.gtrace_max_mb)
 
         # Verify zero contamination against frozen prefixes
         for tr in selected:

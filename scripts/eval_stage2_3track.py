@@ -23,7 +23,9 @@ def main():
     ap.add_argument("--branch", default="main")
     ap.add_argument("--commit", default="HEAD")
     ap.add_argument("--storage-bytes", type=int, default=126752)
-    ap.add_argument("--split", default="train_gate_v2", choices=["train_gate_v2", "held_out_test_v2"])
+    ap.add_argument("--split", default="train_gate_v2", choices=["train_gate_v2", "held_out_test_v2", "held_out_test_v3"])
+    ap.add_argument("--manifest", default=None)
+    ap.add_argument("--fast-5mix", action="store_true")
     ap.add_argument("--warmup-1c", type=int, default=5_000_000)
     ap.add_argument("--sim-1c", type=int, default=20_000_000)
     ap.add_argument("--warmup-4c", type=int, default=2_000_000)
@@ -51,24 +53,31 @@ def main():
         )
 
     out_1c = REPO / "results" / f"stage2_1c_{args.candidate_tag}_{args.split}_{args.warmup_1c//1000}k_{args.sim_1c//1000}k.json"
-    out_4c = REPO / "results" / f"stage2_4c_{args.candidate_tag}_{args.split}_{args.warmup_4c//1000}k_{args.sim_4c//1000}k.json"
+    n_mix = 5 if args.fast_5mix else 15
+    out_4c = REPO / "results" / f"stage2_4c_{args.candidate_tag}_{args.split}_{n_mix}mix_{args.warmup_4c//1000}k_{args.sim_4c//1000}k.json"
 
-    # 1. Run 1C 5M+20M (reuses cached Pythia baseline automatically if present)
-    subprocess.run([
-        "python3", str(REPO / "scripts/eval_two_stage.py"),
-        "--split", args.split,
-        "--candidate-tag", args.candidate_tag,
-        "--branch", args.branch,
-        "--commit", args.commit,
-        "--storage-bytes", str(args.storage_bytes),
-        "--warmup", str(args.warmup_1c),
-        "--sim", str(args.sim_1c),
-        "--threads", str(args.threads_1c),
-        "--out", str(out_1c),
-    ], check=True)
+    # 1. Run 1C 5M+20M (reuses cached Pythia baseline automatically if present; also skips candidate if exact out_1c exists)
+    if not out_1c.exists():
+        cmd_1c = [
+            "python3", str(REPO / "scripts/eval_two_stage.py"),
+            "--split", args.split,
+            "--candidate-tag", args.candidate_tag,
+            "--branch", args.branch,
+            "--commit", args.commit,
+            "--storage-bytes", str(args.storage_bytes),
+            "--warmup", str(args.warmup_1c),
+            "--sim", str(args.sim_1c),
+            "--threads", str(args.threads_1c),
+            "--out", str(out_1c),
+        ]
+        if args.manifest:
+            cmd_1c += ["--manifest", args.manifest]
+        subprocess.run(cmd_1c, check=True)
+    else:
+        print(f"Reusing existing 1C Stage-2 output: {out_1c.name}", flush=True)
 
-    # 2. Run 4C MC HarmonicSpeedup
-    subprocess.run([
+    # 2. Run 4C MC HarmonicSpeedup (15 official-proportion mixes by default!)
+    cmd_4c = [
         "python3", str(REPO / "scripts/eval_4c_mc.py"),
         "--candidate-tag", args.candidate_tag,
         "--split", args.split,
@@ -76,7 +85,12 @@ def main():
         "--sim", str(args.sim_4c),
         "--workers", str(args.workers_4c),
         "--out", str(out_4c),
-    ], check=True)
+    ]
+    if args.manifest:
+        cmd_4c += ["--manifest", args.manifest]
+    if args.fast_5mix:
+        cmd_4c += ["--fast-5mix"]
+    subprocess.run(cmd_4c, check=True)
 
     d1 = json.loads(out_1c.read_text())
     d4 = json.loads(out_4c.read_text())
