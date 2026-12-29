@@ -30,6 +30,7 @@ void agent_l1d::prefetcher_initialize()
   l1d_init_record_pages_table();
   l1d_init_ip_table();
   xpage_stream_.reset();
+  vpage_ip_bridge_.reset();
 }
 
 uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim::address ip_addr, uint8_t cache_hit, bool useful_prefetch, access_type type,
@@ -45,8 +46,10 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
   }
 
   uint8_t stream_idx = agent_l1d_ns::L1dXPageStream::kInvalidStreamIdx;
+  uint8_t bridge_idx = agent_l1d_ns::L1dVPageIpBridge::kInvalidIdx;
   if (!is_prefetch) {
     stream_idx = xpage_stream_.on_demand_observe(addr, dram_bw);
+    bridge_idx = vpage_ip_bridge_.on_demand_observe(addr, ip, dram_bw);
   }
 
   // get current CPU cycle
@@ -208,7 +211,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
             uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)
+                && !vpage_ip_bridge_.filter_contains_pending_l1(pf_line_addr)) {
               if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
                 if (intern_->virtual_prefetch
                     || pf_page_addr == page_addr) { // either Berti is prefetching in virtual addr space, or it needs to obey page boundary
@@ -235,7 +239,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
             uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)
+                && !vpage_ip_bridge_.filter_contains_pending_l1(pf_line_addr)) {
               if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
                 if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
                   bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
@@ -260,7 +265,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             uint64_t pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
             uint64_t pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << i) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)
+                && !vpage_ip_bridge_.filter_contains_pending_l1(pf_line_addr)) {
               if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
                 if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
                   bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
@@ -281,7 +287,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
             pf_page_addr = pf_line_addr >> L1D_PAGE_BLOCKS_BITS;
             pf_offset = pf_line_addr & L1D_PAGE_OFFSET_MASK;
             if ((((uint64_t)1 << j) & u_vector) && !l1d_requested_offset_current_pages_table(index, pf_offset)
-                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {
+                && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)
+                && !vpage_ip_bridge_.filter_contains_pending_l1(pf_line_addr)) {
               if (pq_occupancy < pq_size && bursts < L1D_MAX_NUM_BURST_PREFETCHES) {
                 if (intern_->virtual_prefetch || pf_page_addr == page_addr) {
                   bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
@@ -311,7 +318,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
           // Vanilla Berti intra-page logic with L1 cross-page dedup
           if (!l1d_requested_offset_current_pages_table(index, pf_offset)          // Only prefetch if not demanded
               && (!match_confidence || (((uint64_t)1 << pf_offset) & u_vector))    // And prev. accessed
-              && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)) {        // Skip if already L1-prefetched cross-page
+              && !xpage_stream_.filter_contains_pending_l1(pf_line_addr)           // Skip if already L1-prefetched cross-page
+              && !vpage_ip_bridge_.filter_contains_pending_l1(pf_line_addr)) {     // Skip if already bridged into L1D
             bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, true, 0);
             if (prefetched) {
               ++pq_occupancy;
@@ -334,7 +342,8 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
               const uint64_t curr_u_vector = l1d_current_pages_table[index].u_vector;
               const uint64_t edge_mask = (b > 0) ? (curr_u_vector >> 48) : (curr_u_vector & 0xFFFFULL);
               const bool edge_dense = (__builtin_popcountll(edge_mask) >= 4);
-              if ((confirmed || edge_dense) && !xpage_stream_.filter_contains(pf_line_addr)) {
+              if ((confirmed || edge_dense) && !xpage_stream_.filter_contains(pf_line_addr)
+                  && !vpage_ip_bridge_.filter_contains(pf_line_addr)) {
                 bool prefetched = intern_->prefetch_line(champsim::address{pf_addr}, fill_l1, 0);
                 if (prefetched) {
                   ++pq_occupancy;
@@ -353,6 +362,9 @@ uint32_t agent_l1d::prefetcher_cache_operate(champsim::address address, champsim
 
   if (!is_prefetch && stream_idx != agent_l1d_ns::L1dXPageStream::kInvalidStreamIdx) {
     xpage_stream_.emit_xpage_prefetches(addr, stream_idx, dram_bw, intern_, pq_occupancy, pq_size);
+  }
+  if (!is_prefetch && bridge_idx != agent_l1d_ns::L1dVPageIpBridge::kInvalidIdx) {
+    vpage_ip_bridge_.emit_bridge_prefetches(addr, bridge_idx, dram_bw, intern_, xpage_stream_, pq_occupancy, pq_size);
   }
   return 0;
 }
