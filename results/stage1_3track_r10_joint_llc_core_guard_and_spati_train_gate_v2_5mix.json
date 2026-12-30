@@ -1,0 +1,18 @@
+{
+  "candidate": "r10_joint_llc_core_guard_and_spati",
+  "branch": "exp/r10-joint-llc_core_guard_and_spati",
+  "commit": "2bfc695",
+  "split": "train_gate_v2",
+  "storage_bytes": 127776,
+  "warmup_1c": 1000000,
+  "sim_1c": 4000000,
+  "warmup_4c": 1000000,
+  "sim_4c": 3000000,
+  "fullbw_geomean_ratio": 1.042713130856215,
+  "limitbw_geomean_ratio": 1.0222717015096612,
+  "mc_harmonic_speedup_ratio": 1.052140575094991,
+  "mc_weighted_speedup_ratio": 1.0396859928637097,
+  "dpc4_3track_geomean": 1.0389667527449442,
+  "current_3track": 1.045019,
+  "decision": "REJECT"
+}

@@ -1,0 +1,18 @@
+{
+  "candidate": "r10_joint_l2c_per_core_fairness_ze",
+  "branch": "exp/r10-joint-l2c_per_core_fairness_ze",
+  "commit": "a18e799",
+  "split": "train_gate_v2",
+  "storage_bytes": 127776,
+  "warmup_1c": 1000000,
+  "sim_1c": 4000000,
+  "warmup_4c": 1000000,
+  "sim_4c": 3000000,
+  "fullbw_geomean_ratio": 1.0495489214860134,
+  "limitbw_geomean_ratio": 1.0291650280524047,
+  "mc_harmonic_speedup_ratio": 1.048333421813649,
+  "mc_weighted_speedup_ratio": 1.0368694832415832,
+  "dpc4_3track_geomean": 1.0423071401218518,
+  "current_3track": 1.045019,
+  "decision": "REJECT"
+}

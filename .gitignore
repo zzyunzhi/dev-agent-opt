@@ -1,6 +1,7 @@
 build/
 third_party/
 data/traces/
+data/traces_v3_27m/
 artifacts/
 *.o
 *.d
