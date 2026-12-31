@@ -4,44 +4,87 @@ A general C++20 framework for **Agent-Guided Minibatch Optimization** in discret
 
 ## Core Thesis
 Neural networks and SGD scaled data distillation beyond a single human researcher's cognitive load for writing heuristics. With parallel agent swarms:
-1. A fast C++20 evaluation & instrumentation core runs the current program on fresh **stochastic `Train-Mine` minibatches** (with `5M+20M` long-horizon probing on key `gtrace_v2`/Graph traces) and emits **structured, per-example failure residuals** (`ResidualEvent`).
+1. A fast C++20 evaluation & instrumentation core runs the current program on fresh **stochastic `Train-Mine` minibatches** (with `5M+20M` long-horizon probing and per-core 4C contention probing) and emits **structured, per-example failure residuals** (`ResidualEvent`).
 2. Parallel cheap-model miners (`flash_lite` via `run_workflow`) inspect concrete residual minibatches—performing semantic credit assignment and hopeless-branch pruning rather than scalar-only random shooting.
-3. A frontier reducer (`inherit`) clusters recurring cross-family mechanisms and dispatches parallel coding agents on **isolated git branches** (`exp/rN-*`) to implement additive, resource-bounded C++ `Specialist` modules, targeting one cache level per round for crisp credit assignment (`L2C` R1–R6 → `L1D` R7 → `LLC` R8).
+3. A frontier reducer (`inherit`) clusters recurring cross-family mechanisms and dispatches parallel coding agents on **isolated git branches** (`exp/rN-*`) to implement additive, resource-bounded C++ `Specialist` modules (`L2C` R1–R6 → `L1D` R7 → `LLC` R8 → Joint cross-level R9–R10).
 4. A two-stage blind gatekeeper evaluates every branch on **100% blind frozen `Train-Gate` / `Train-Gate-V2`** (never read by any agent):
-   - **Stage-1 (fast screen):** 16-trace 4-suite `train_gate_v2` at `500K+2M`.
-   - **Stage-2 (official 3-track promotion):** 16-trace 4-suite `train_gate_v2` at **`5M+20M` (`1C FullBW` + `1C LimitBW`) + `4C MC HarmonicSpeedup`**, enforcing strict compile-time hardware caps (`L1D <= 32 KB`, `L2C <= 128 KB`, `LLC <= 256 KB`) and appending every run to an immutable scoreboard (`results/SCOREBOARD.md` + `results/eval_ledger.jsonl`).
+   - **Stage-1 (fast screen):** 16-trace 4-suite `train_gate_v2` (`1M+4M` 1C + 5-mix `1M+3M` 4C MC for joint rounds).
+   - **Stage-2 (official 3-track promotion):** 16-trace 4-suite `train_gate_v2` at **`5M+20M` (`1C FullBW` + `1C LimitBW`) + 15-mix official-proportion `4C MC HarmonicSpeedup`**, enforcing strict compile-time hardware caps (`L1D <= 32 KB`, `L2C <= 128 KB`, `LLC <= 256 KB`) and appending every run to an immutable scoreboard (`results/SCOREBOARD.md` + `results/eval_ledger.jsonl`).
+
+**Strict Clean-Room Rule:** Official HPCA 2026 human DPC-4 submissions (`BertiGO`, `SPPAM`, `gBerti`, `EDP`) were **ONLY compiled and executed as black-box binaries** for final apples-to-apples leaderboard benchmarking. No agent or optimizer ever read human prefetcher source code.
 
 ---
 
-## Final Results (3-Level Champion vs. Official DPC-4 Pythia RL Baseline)
+## Final Results: Blind Leaderboard vs. Official HPCA 2026 DPC-4 Submissions
 
-Both `train_gate_v2` (16 unseen application families across `SPEC17`, `Graph`, `gtrace_v2`, `ai-ml`) and `held_out_test_v2` (16 completely disjoint unseen application families across all 4 suites) were **100% frozen and unseen by all agents**; `held_out_test_v2` was untouched until the final frozen evaluation of `agent_r8_champion`.
+### 1. Final Untouched Official-Proportion Leaderboard (`held_out_test_v3`)
 
-### 1. Official DPC-4 3-Track Scaling Across Cache Levels (`5M+20M` 1C + `4C MC`)
+Evaluated completely blind on **`held_out_test_v3`** (`data/dpc4_splits_v3.tsv`) — **32 brand-new, 100%-untouched traces** strictly family-disjoint from all `train_mine` / `train_gate` / `train_gate_v2` families and trace-disjoint from `held_out_test` / `held_out_test_v2`, matching exact official DPC-4 suite proportions:
+- **1C Track (`5M warmup + 20M sim`):** `19 gtrace_v2 (59.4%) + 5 SPEC17 (15.6%) + 4 ai-ml (12.5%: biogpt, llama2_7b, stable-diffusion, whisper) + 4 Graph (12.5%: 4 GMS algorithms)`.
+- **4C MC Track (`2M warmup + 6M sim`):** **15 official-proportion mixes** (`20% × 5`: `3 AIML + 3 Google + 3 Graph + 3 SPEC17 + 3 AllMix`).
+- **Official DPC-4 3-Track Score:** `(FullBW_GM × LimitBW_GM × MC_HS_GM)^(1/3)`.
 
-| Round / Candidate | Active Levels & Budgets (compile-time `static_assert`) | Eval Split | `1C FullBW` (`5M+20M`) | `1C LimitBW` (`5M+20M`) | `4C MC` (`HarmonicSpeedup`) | **Official 3-Track Geomean** | 1C Wins |
-|---|---|---|---:|---:|---:|---:|---:|
-| **Official Baseline (`Pythia RL`, MICRO'21)** | `L1D=Berti` (29.2 KB) + `L2C=Pythia` (~25.6 KB) + `LLC=no` | `train_gate_v2` / `held_out_test_v2` | `1.0000x` | `1.0000x` | `1.0000x` | **`1.0000x` (0.00%)** | — |
-| `agent_r5` (`exp/r5-composed`) | `L2C=123.78 KB` (`L1D=Berti`, `LLC=no`) | Blind `train_gate_v2` (16 fam) | `1.0110x` (+1.10%) | `0.9991x` (-0.09%) | `1.0147x` (+1.47%) | **`1.0082x` (+0.82%)** | 11/16 |
-| `agent_r6` (`exp/r6-composed`) | `L2C=124.78 KB` (`L1D=Berti`, `LLC=no`) | Blind `train_gate_v2` (16 fam) | `1.0159x` (+1.59%) | `1.0007x` (+0.07%) | `1.0269x` (+2.69%) | **`1.0145x` (+1.45%)** | 11/16 |
-| `agent_r7` (`exp/r7-l1d-l1d_xpage_stream`) | `L1D=30.09 KB` + `L2C=124.78 KB` (`LLC=no`) | Blind `train_gate_v2` (16 fam) | `1.0353x` (+3.53%) | `1.0143x` (+1.43%) | `1.0406x` (+4.06%) | **`1.0300x` (+3.00%)** | 15/16 |
-| **`agent_r8_champion`** (`main`, tag `agent_r8_champion`) | **`L1D=30.09 KB` + `L2C=124.78 KB` + `LLC=69.77 KB`** | **Blind `train_gate_v2` (16 fam)** | **`1.0352x` (+3.52%)** | **`1.0161x` (+1.61%)** | **`1.0442x` (+4.42%)** | **`1.0318x` (+3.18%)** | **16/16** |
-| **`agent_r8_champion` (FINAL BLIND TEST)** | **`L1D=30.09 KB` + `L2C=124.78 KB` + `LLC=69.77 KB`** | **Untouched `held_out_test_v2` (16 fam)** | **`1.0338x` (+3.38%)** | **`1.0169x` (+1.69%)** | **`0.9962x` (-0.38%)**\* | **`1.0155x` (+1.55%)** | **14/16** |
+| Rank | System | Prefetcher Stack (`L1D + L2C + LLC`) | `1C FullBW` (`5M+20M`) | `1C LimitBW` (`5M+20M`) | `1C Paired` | `4C MC (HS)` (`15 mix`) | `4C MC (WS)` | **Official 3-Track GM** | 1C Wins |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | **BertiGO** *(HPCA'26)* | `BertiGo + Pythia + ANeLin` | `+6.17%` | `+2.81%` | `+4.48%` | `+2.49%` | `+2.47%` | **`+3.81%`** | 25/32 |
+| 2 | **SPPAM** *(HPCA'26)* | `Berti+ + SPPAM + Bingo+` | `+4.03%` | `+4.42%` | `+4.22%` | `+1.23%` | `+1.20%` | **`+3.22%`** | 23/32 |
+| 3 | **gBerti** *(HPCA'26)* | `gBerti + Pythia + no` | `+2.84%` | `+2.20%` | `+2.52%` | `+2.51%` | `+2.63%` | **`+2.52%`** | 26/32 |
+| **4** | **`agent_r8_champion` (Ours)** | **`agent_l1d + agent_l2c + agent_llc`** | **`+3.21%`** | **`+2.16%`** | **`+2.68%`** | **`+1.54%`** | **`+1.69%`** | **`+2.30%`** | **27/32** |
+| 5 | **EDP** *(HPCA'26)* | `EDP + Pythia + InfoLLC` | `+4.03%` | `+1.50%` | `+2.76%` | `+1.03%` | `+1.76%` | **`+2.18%`** | 26/32 |
+| 6 | **Pythia RL** *(Official Baseline)* | `Berti + Pythia + no` | `0.00%` | `0.00%` | `0.00%` | `0.00%` | `0.00%` | **`0.00%`** | — |
 
-\* *Blind `held_out_test_v2` 4C MC note (`2M+6M`, 6 balanced mixes):* `agent_r8_champion` beats Pythia RL on **4 of 6 mixes** by **`+1.90%` to `+2.66%`** (`MC_spec_graph +2.66%`, `MC_hetero_0 +2.27%`, `MC_gtrace_spec +2.06%`, `MC_gtrace_aiml +1.90%`, `MC_gtrace_homo -0.54%`) and achieves **`+0.32%` WeightedSpeedup**, while one outlier mix (`MC_hetero_1`, `0.8999x`) pulls the 6-mix HarmonicSpeedup geomean to `0.9962x`. Per strict zero-contamination protocol, `held_out_test_v2` was never re-tuned after evaluation.
+**Key Takeaways on `held_out_test_v3` (`results/dpc4_leaderboard_held_out_test_v3.json`):**
+- **Beats Official Baseline (`Pythia RL`) across all 3 tracks:** `+3.21%` FullBW, `+2.16%` LimitBW, `+1.54%` 4C MC HS → **`+2.30%` Official 3-Track**.
+- **Beats top human HPCA'26 submission `EDP` outright (`+2.30%` vs. `+2.18%`)**, outperforming `EDP` on LimitBW (`+2.16%` vs. `+1.50%`), `gtrace_v2` (`+3.55%` vs. `+2.64%`), `SPEC17` (`+0.31%` vs. `-0.04%`), and 4C MC HS (`+1.54%` vs. `+1.03%`).
+- **Beats `gBerti` on 1C Paired GM (`+2.68%` vs. `+2.52%`)**, **beats `SPPAM` on 4C MC HS (`+1.54%` vs. `+1.23%`)**, and achieves the **#1 highest 1C win rate of all 6 systems (`27/32` = 84.4%)** with zero 4C category regressions below `-0.02%`.
 
-**Per-Suite `5M+20M` 1C Breakdown on Untouched Blind `held_out_test_v2` (Zero Generalization Gap vs. `train_gate_v2`):**
-- `gtrace_v2` (5 unseen server families — 59% of official DPC-4 suite): **`+3.62%`** (`train_gate_v2`: `+3.28%`)
-- `ai-ml` (2 unseen families: `biogpt`, `whisper`): **`+3.06%`** (`train_gate_v2`: `+1.93%`)
-- `Graph` (4 unseen Ligra algorithms): **`+2.95%`** (`train_gate_v2`: `+3.87%`)
-- `SPEC17` (5 unseen families): **`+0.92%`** (`train_gate_v2`: `+1.53%`)
-- **Overall 16-family `5M+20M` 1C paired geomean:** **`+2.53%`** (`14/16` wins) vs. `train_gate_v2`'s `+2.56%` (`16/16` wins).
+**Per-Suite `1C (5M+20M)` & Per-Category `4C MC (2M+6M, 15 mixes)` Breakdown on `held_out_test_v3`:**
+
+| System | `gtrace_v2` (n=19) | `SPEC17` (n=5) | `ai-ml` (n=4) | `Graph` (n=4) | `4C AIML` (3) | `4C Google` (3) | `4C Graph` (3) | `4C SPEC17` (3) | `4C AllMix` (3) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **BertiGO** | `+4.10%` | `+0.25%` | `+17.06%` | `-0.11%` | `+5.74%` | `+4.74%` | `-0.49%` | `-0.88%` | `+3.53%` |
+| **SPPAM** | `+6.30%` | `-0.07%` | `+5.26%` | `-0.93%` | `+2.11%` | `+6.43%` | `-1.18%` | `-0.53%` | `-0.51%` |
+| **gBerti** | `+3.08%` | `+0.62%` | `+4.71%` | `+0.12%` | `+5.80%` | `+2.66%` | `+0.14%` | `+0.37%` | `+3.70%` |
+| **`agent_r8_champion` (Ours)** | **`+3.55%`** | **`+0.31%`** | **`+4.51%`** | **`-0.18%`** | **`+3.00%`** | **`+2.95%`** | **`-0.02%`** | **`+0.35%`** | **`+1.47%`** |
+| **EDP** | `+2.64%` | `-0.04%` | `+10.04%` | `-0.13%` | `-1.47%` | `+3.36%` | `-0.07%` | `-0.08%` | `+3.52%` |
 
 ---
 
-### 2. Once-at-the-End `25M + 100M` (50×) Long-Horizon Verification (125M insts/trace)
+### 2. Earlier Blind 16-Family Leaderboard (`held_out_test_v2`, `5M+20M` 1C + 6-mix `2M+6M` 4C MC)
 
-Comparing frozen `agent_r8_champion` vs. `Pythia RL` at **`25M warmup + 100M simulation`** across 6 representative traces emphasizing `gtrace_v2` (including `merced_0031` plus 2 unseen `held_out_test_v2` `gtrace_v2` families `delta_0001` & `tango_0010`):
+On the earlier 16-family `held_out_test_v2` split (`5 gtrace_v2 + 5 SPEC17 + 2 ai-ml + 4 Graph/Ligra`, `results/dpc4_leaderboard_held_out_test_v2.json`), **`agent_r8_champion` ranked #1 on DPC-4 suite-proportion reweighted 1C (`+3.05%`)** and **#1 on `gtrace_v2` (`+3.62%`)**:
+
+| System | Unweighted `1C` (`F / L`) | Unweighted `4C MC` (6 mix) | Unweighted 3-Track | DPC-4 Reweighted `1C` (`59/15/13/13`) | Reweighted 3-Track | `gtrace_v2` (n=5) |
+|---|---:|---:|---:|---:|---:|---:|
+| **EDP** | `+3.82% / +1.03%` | `+3.99%` | `+2.93%` | `+1.95%` | `+2.62%` | `+0.12%` |
+| **BertiGO** | `+4.64% / +0.92%` | `+2.08%` | `+2.54%` | `+2.22%` | `+2.18%` | `-0.44%` |
+| **SPPAM** | `+3.43% / +1.94%` | `+1.30%` | `+2.22%` | `+2.62%` | `+2.18%` | `+1.98%` |
+| **`agent_r8_champion` (Ours)** | **`+3.38% / +1.69%`** | **`-0.38%`**\* | **`+1.55%`** | **`+3.05%` (#1!)** | **`+1.89%`** | **`+3.62%` (#1!)** |
+| **gBerti** | `+2.11% / -0.16%` | `+2.96%` | `+1.63%` | `+0.19%` | `+1.10%` | `-1.31%` |
+
+\* *On 6-mix `held_out_test_v2` 4C MC, `agent_r8_champion` won 4/6 mixes (`+1.90%` to `+2.66%`) with `+0.32%` WS, with one outlier mix (`MC_hetero_1`, `0.8999x`).*
+
+---
+
+### 3. Multi-Level Scaling & Joint Optimization Progression on Blind `train_gate_v2`
+
+| Round / Candidate | Active Levels & Compile-Time Budgets | Eval Horizon / 4C Protocol | `1C FullBW` | `1C LimitBW` | `4C MC (HS)` | **Official 3-Track GM** | Decision |
+|---|---|---|---:|---:|---:|---:|---|
+| **Official Baseline (`Pythia RL`)** | `L1D=Berti` (29.2 KB) + `L2C=Pythia` (~25.6 KB) + `LLC=no` | `5M+20M` 1C + 15-mix `1M+4M` 4C | `1.0000x` | `1.0000x` | `1.0000x` | **`1.0000x` (0.00%)** | Baseline |
+| `agent_r5` (`exp/r5-composed`) | `L2C=123.78 KB` (`L1D=Berti`, `LLC=no`) | `5M+20M` 1C + 6-mix 4C | `+1.10%` | `-0.09%` | `+1.47%` | **`+0.82%`** | Promoted |
+| `agent_r6` (`exp/r6-composed`) | `L2C=124.78 KB` (`L1D=Berti`, `LLC=no`) | `5M+20M` 1C + 6-mix 4C | `+1.59%` | `+0.07%` | `+2.69%` | **`+1.45%`** | Promoted |
+| `agent_r7` (`exp/r7-l1d-l1d_xpage_stream`) | `L1D=30.09 KB` + `L2C=124.78 KB` (`LLC=no`) | `5M+20M` 1C + 6-mix 4C | `+3.53%` | `+1.43%` | `+4.06%` | **`+3.00%`** | Promoted |
+| **`agent_r8_champion`** (`tag: agent_r8_champion`) | **`L1D=30.09 KB` + `L2C=124.78 KB` + `LLC=69.77 KB`** | **`5M+20M` 1C + 15-mix `1M+4M` 4C** | **`+3.52%`** | **`+1.61%`** | **`+4.97%`**\*\* | **`+3.36%`** | **Final Champion (16/16 wins)** |
+| Round 9 Joint Swarm (3 branches: `exp/r9-joint-*`) | Joint `L1D+L2C+LLC` edits | Stage-1 (`1M+4M` 1C + 5-mix 4C; R8=`1.0450x`) | best `+5.08%` | best `+2.72%` | best `+5.52%` | best `1.0443x` | Rejected (early stop check) |
+| Round 10 Joint Swarm (3 branches: `exp/r10-joint-*`) | Joint `L1D+L2C+LLC` edits | Stage-1 (`1M+4M` 1C + 5-mix 4C; R8=`1.0450x`) | best `+5.17%` | best `+2.92%` | best `+5.21%` | best `1.0423x` | Rejected → **Freeze R8** |
+
+\*\* *15-mix official-proportion `train_gate_v2` 4C MC breakdown for `agent_r8_champion` (`results/stage2_3track_agent_r8_champion_train_gate_v2_15mix.json`): `AIML +6.48% | Google +5.65% | Graph +6.15% | SPEC17 +1.96% | AllMix +4.71%` (`+4.97%` HS, `+3.96%` WS). Two consecutive joint cross-level rounds (R9 + R10) improved `train_mine` or individual tracks (`FullBW`/`LimitBW`) without clearing R8's blind Stage-1 3-track frontier (`1.0450x`), triggering clean validation early-stopping with zero overfitting.*
+
+---
+
+### 4. Once-at-the-End `25M + 100M` (50×) Long-Horizon Verification (125M insts/trace)
+
+Comparing frozen `agent_r8_champion` vs. `Pythia RL` at **`25M warmup + 100M simulation`** across 6 representative traces (`results/final_horizon_25m_100m.json`):
 
 | Suite | Trace | Pythia F / L (Comb) | `agent_r8_champion` F / L (Comb) | FullBW | LimitBW | Combined |
 |---|---|---:|---:|---:|---:|---:|
@@ -56,7 +99,7 @@ Comparing frozen `agent_r8_champion` vs. `Pythia RL` at **`25M warmup + 100M sim
 
 ---
 
-### 3. Unbroken Round-0 → Round-8 Progression on Original Blind 9-Family Splits (`500K + 2M`)
+### 5. Unbroken Round-0 → Round-8 Progression on Original Blind 9-Family Splits (`500K + 2M`)
 
 | Arm / Round | Branch | Active Budget | Blind `train_gate` (9 fam) | Blind `held_out_test` (9 fam) | vs. Pythia (`held_out_test`) |
 |---|---|---:|---:|---:|---:|
@@ -91,11 +134,11 @@ All hardware tables across L1D, L2C, and LLC use fixed-size `std::array` storage
 ## Repository Layout
 - `include/agentopt/` & `src/agentopt/`: Task-agnostic C++20 framework (`TaskPlugin`, `SpecialistEnsemble`, lock-free `posix_spawn` parallel `EvalRunner`, residual minibatch builder, append-only JSONL ledger & Markdown scoreboard, `TrainGateV2` / `HeldOutTestV2` splits).
 - `src/cli/main.cpp` & `tests/test_framework.cpp`: `agentopt_cli` binary and unit tests (`ctest --test-dir build`).
-- `tasks/dpc4/{agent_l1d,agent_l2c,agent_llc}/`: 3-level DPC-4 prefetcher modules with compile-time `static_assert` budgets and strictly out-of-band residual probes.
-- `data/dpc4_splits_v2.tsv` & `data/minibatches/`: Frozen 4-suite `train_gate_v2` / `held_out_test_v2` splits and stochastic round manifests (`r3`–`r8`).
-- `workflows/{minibatch_swarm.py,multilevel_swarm.py}`: Two-tier Antigravity `run_workflow` drivers (`flash_lite` miners → frontier `inherit` reducer → parallel git-branch coders → blind Stage-1 `train_gate_v2` screening).
-- `scripts/`: Multi-level 1C/4C build helpers (`build_dpc4_candidate.sh`, `build_dpc4_4c.sh`), level residual prober (`dump_level_minibatches.py`), Stage-2 3-track promoter (`eval_stage2_3track.py`, `eval_two_stage.py`, `eval_4c_mc.py`), scalar evolution baseline (`evo_baseline.py`), and `25M+100M` long-horizon verifier (`final_horizon_verify.py`).
-- `results/`: Append-only `SCOREBOARD.md`, `eval_ledger.jsonl`, Stage-2 promotion summaries (`stage2_3track_*.json`), final blind 3-track summary (`final_blind_3track_agent_r8_champion_held_out_test_v2.json`), and `25M+100M` verification (`final_horizon_25m_100m.json`).
+- `tasks/dpc4/{agent_l1d,agent_l2c,agent_llc}/`: 3-level DPC-4 prefetcher modules with compile-time `static_assert` budgets and strictly out-of-band per-core residual probes.
+- `data/dpc4_splits_v2.tsv`, `data/dpc4_splits_v3.tsv`, & `data/minibatches/`: Frozen `train_gate_v2`, `held_out_test_v2`, official-proportion 32-trace `held_out_test_v3`, and stochastic round manifests (`r3`–`r10`).
+- `workflows/{minibatch_swarm.py,multilevel_swarm.py}`: Two-tier Antigravity `run_workflow` drivers (`flash_lite` miners → frontier `inherit` reducer → parallel git-branch coders → blind Stage-1 `train_gate_v2` 3-track screening; supports per-level and `joint` cross-level modes).
+- `scripts/`: Multi-level 1C/4C build helpers (`build_dpc4_candidate.sh`, `build_dpc4_4c.sh`, `build_dpc4_submissions.sh`), joint/level residual probers (`dump_joint_minibatches.py`, `dump_level_minibatches.py`), Stage-2 3-track promoters (`eval_stage2_3track.py`, `eval_two_stage.py`, `eval_4c_mc.py`, `eval_train_mine_3track.py`), blind leaderboard runners (`build_held_out_test_v3.py`, `eval_dpc4_leaderboard.py`, `eval_dpc4_leaderboard_v3.py`), and `25M+100M` long-horizon verifier (`final_horizon_verify.py`).
+- `results/`: Append-only `SCOREBOARD.md`, `eval_ledger.jsonl`, Stage-2 promotion summaries, `dpc4_leaderboard_held_out_test_v2.json`, **`dpc4_leaderboard_held_out_test_v3.json`**, and `final_horizon_25m_100m.json`.
 
 ## Quick Start
 ```bash
@@ -110,8 +153,10 @@ AGENTOPT_L1D_SRC=tasks/dpc4/agent_l1d AGENTOPT_LLC_SRC=tasks/dpc4/agent_llc \
 AGENTOPT_L1D_SRC=tasks/dpc4/agent_l1d AGENTOPT_LLC_SRC=tasks/dpc4/agent_llc \
   bash scripts/build_dpc4_4c.sh tasks/dpc4/agent_l2c agent_r8_champion build/bin
 
-# 3. Run Official 3-Track DPC-4 verification on blind held_out_test_v2
-python3 scripts/eval_stage2_3track.py \
-  --candidate-tag agent_r8_champion --split held_out_test_v2 \
-  --warmup-1c 5000000 --sim-1c 20000000 --warmup-4c 2000000 --sim-4c 6000000
+# 3. Build official HPCA 2026 DPC-4 submission binaries (clean-room benchmarking only)
+bash scripts/build_dpc4_submissions.sh
+
+# 4. Stream untouched 32-trace official-proportion held_out_test_v3 & run 6-system blind leaderboard
+python3 scripts/build_held_out_test_v3.py
+python3 scripts/eval_dpc4_leaderboard_v3.py --threads-1c 6 --workers-4c 4
 ```

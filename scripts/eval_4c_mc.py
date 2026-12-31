@@ -105,6 +105,15 @@ def build_official_proportion_mixes(traces, fast_5mix: bool = False):
 
 
 def run_champsim(binary: Path, traces: list[str], warmup: int, sim: int, jf: Path):
+    if jf.exists() and jf.stat().st_size > 1000 and jf.stat().st_mtime > binary.stat().st_mtime:
+        try:
+            d = json.loads(jf.read_text())[0]
+            cores = list(reversed(d["roi"]["cores"])) if len(d["roi"]["cores"]) > 1 else d["roi"]["cores"]
+            if len(cores) == len(traces) and all(c.get("instructions") == sim for c in cores):
+                ipcs = [c["instructions"] / max(1, c["cycles"]) for c in cores]
+                return ipcs, 0.0
+        except Exception:
+            pass
     cmd = [
         str(binary),
         "--warmup-instructions", str(warmup),
@@ -115,7 +124,7 @@ def run_champsim(binary: Path, traces: list[str], warmup: int, sim: int, jf: Pat
     proc = subprocess.run(cmd, capture_output=True, text=True)
     dt = time.time() - t0
     if proc.returncode != 0 or not jf.exists():
-        raise RuntimeError(f"4C run failed ({binary.name}):\n{proc.stderr[-500:]}")
+        raise RuntimeError(f"4C run failed ({binary.name}, rc={proc.returncode}):\n{proc.stderr[-500:]}")
     d = json.loads(jf.read_text())[0]
     # ChampSim's std::forward_list::emplace_front emits roi.cores in exact reverse order [core3, core2, core1, core0]
     cores = list(reversed(d["roi"]["cores"])) if len(d["roi"]["cores"]) > 1 else d["roi"]["cores"]
