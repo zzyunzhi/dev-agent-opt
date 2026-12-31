@@ -1,0 +1,125 @@
+{
+  "num_minibatches": 15,
+  "minibatches": [
+    {
+      "id": "mb_00",
+      "file": "mb_00.json",
+      "category": "gtrace_long_horizon_1c",
+      "events": 3,
+      "distinct_families": 3,
+      "total_impact": 300000.0
+    },
+    {
+      "id": "mb_01",
+      "file": "mb_01.json",
+      "category": "joint_1c_cross_level_profile",
+      "events": 8,
+      "distinct_families": 8,
+      "total_impact": 400000.0
+    },
+    {
+      "id": "mb_02",
+      "file": "mb_02.json",
+      "category": "joint_1c_cross_level_profile",
+      "events": 5,
+      "distinct_families": 3,
+      "total_impact": 250000.0
+    },
+    {
+      "id": "mb_03",
+      "file": "mb_03.json",
+      "category": "joint_l1d_residual",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 1101425.0
+    },
+    {
+      "id": "mb_04",
+      "file": "mb_04.json",
+      "category": "joint_l1d_residual",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 400657.0
+    },
+    {
+      "id": "mb_05",
+      "file": "mb_05.json",
+      "category": "joint_l1d_residual",
+      "events": 8,
+      "distinct_families": 5,
+      "total_impact": 118855.0
+    },
+    {
+      "id": "mb_06",
+      "file": "mb_06.json",
+      "category": "joint_l2c_residual",
+      "events": 8,
+      "distinct_families": 5,
+      "total_impact": 792109.0
+    },
+    {
+      "id": "mb_07",
+      "file": "mb_07.json",
+      "category": "joint_l2c_residual",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 262683.0
+    },
+    {
+      "id": "mb_08",
+      "file": "mb_08.json",
+      "category": "joint_l2c_residual",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 108177.0
+    },
+    {
+      "id": "mb_09",
+      "file": "mb_09.json",
+      "category": "joint_llc_residual",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 209651.0
+    },
+    {
+      "id": "mb_10",
+      "file": "mb_10.json",
+      "category": "joint_llc_residual",
+      "events": 8,
+      "distinct_families": 5,
+      "total_impact": 47010.0
+    },
+    {
+      "id": "mb_11",
+      "file": "mb_11.json",
+      "category": "joint_llc_residual",
+      "events": 8,
+      "distinct_families": 5,
+      "total_impact": 6130.0
+    },
+    {
+      "id": "mb_12",
+      "file": "mb_12.json",
+      "category": "mc4c_contention_slowdown",
+      "events": 8,
+      "distinct_families": 6,
+      "total_impact": 1558060.9
+    },
+    {
+      "id": "mb_13",
+      "file": "mb_13.json",
+      "category": "mc4c_contention_slowdown",
+      "events": 8,
+      "distinct_families": 7,
+      "total_impact": 800000.0
+    },
+    {
+      "id": "mb_14",
+      "file": "mb_14.json",
+      "category": "mc4c_contention_slowdown",
+      "events": 4,
+      "distinct_families": 4,
+      "total_impact": 400000.0
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "cluster_id": "mb_08",
+  "category": "joint_l2c_residual",
+  "distinct_families": 6,
+  "total_impact": 108177.0,
+  "events": [
+    {
+      "example_id": "SPEC17_654_roms_s_1390B",
+      "family": "SPEC17/654.roms_s",
+      "category": "joint_l2c_residual",
+      "impact_score": 19823.0,
+      "summary": "[1000K+4000K L2C F=+14.75% L=+0.96%] PC=0x0 misses=19823 (18.54% of L2 accesses) acc=99701 useful_pf=79869 cross_page=96.6% avg_bw=5.7 avg_gap=20.0",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_yankee_yankee_0008",
+      "family": "gtrace_v2/yankee",
+      "category": "joint_l2c_residual",
+      "impact_score": 16651.0,
+      "summary": "[1000K+4000K L2C F=+0.05% L=+1.71%] PC=0x0 misses=16651 (20.39% of L2 accesses) acc=34094 useful_pf=4777 cross_page=56.3% avg_bw=0.6 avg_gap=382.5",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_merced_merced_0083",
+      "family": "gtrace_v2/merced",
+      "category": "joint_l2c_residual",
+      "impact_score": 14780.0,
+      "summary": "[1000K+4000K L2C F=+2.67% L=+3.48%] intra_4KB_page_misses=14780 (zero_pc_share=57.7%) avg_unique_lines_per_missed_4KB_page=5.2/64 bw_miss_quartiles=[19078,8,0,0]",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "SPEC17_605_mcf_s_665B",
+      "family": "SPEC17/605.mcf_s",
+      "category": "joint_l2c_residual",
+      "impact_score": 13654.0,
+      "summary": "[1000K+4000K L2C F=+5.03% L=+7.50%] PC=0x4049de misses=13654 (8.10% of L2 accesses) acc=29704 useful_pf=266 cross_page=99.2% avg_bw=1.0 avg_gap=236.5",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17"
+      }
+    },
+    {
+      "example_id": "ai_ml_vit_cpp_large_ggml_model_f16_gguf__52c17c",
+      "family": "ai-ml/vit",
+      "category": "joint_l2c_residual",
+      "impact_score": 12482.0,
+      "summary": "[1000K+4000K L2C F=+3.50% L=+1.66%] intra_4KB_page_misses=12482 (zero_pc_share=86.9%) avg_unique_lines_per_missed_4KB_page=62.5/64 bw_miss_quartiles=[2276,7711,2823,0]",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "ai-ml"
+      }
+    },
+    {
+      "example_id": "ai_ml_vit_cpp_large_ggml_model_f16_gguf__52c17c",
+      "family": "ai-ml/vit",
+      "category": "joint_l2c_residual",
+      "impact_score": 11144.0,
+      "summary": "[1000K+4000K L2C F=+3.50% L=+1.66%] PC=0x0 misses=11144 (4.25% of L2 accesses) acc=207559 useful_pf=8795 cross_page=11.4% avg_bw=0.7 avg_gap=5.8",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "ai-ml"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_charlie_charlie_0000",
+      "family": "gtrace_v2/charlie",
+      "category": "joint_l2c_residual",
+      "impact_score": 9919.0,
+      "summary": "[1000K+4000K L2C F=+1.48% L=+1.72%] intra_4KB_page_misses=9919 (zero_pc_share=56.5%) avg_unique_lines_per_missed_4KB_page=9.3/64 bw_miss_quartiles=[11775,509,0,0]",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "SPEC17_654_roms_s_1390B",
+      "family": "SPEC17/654.roms_s",
+      "category": "joint_l2c_residual",
+      "impact_score": 9724.0,
+      "summary": "[1000K+4000K L2C F=+14.75% L=+0.96%] intra_4KB_page_misses=9724 (zero_pc_share=92.9%) avg_unique_lines_per_missed_4KB_page=42.7/64 bw_miss_quartiles=[180,25699,0,0]",
+      "current_behavior": "",
+      "oracle_signal": "",
+      "features": {
+        "level": "l2c",
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17"
+      }
+    }
+  ]
+}

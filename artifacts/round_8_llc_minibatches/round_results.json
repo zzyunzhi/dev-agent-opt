@@ -1,0 +1,62 @@
+{
+  "round_id": "r8",
+  "target_level": "llc",
+  "gate_split": "train_gate_v2",
+  "baseline_mine": 0.960552,
+  "baseline_gate": 1.09353,
+  "current_mine": 0.9924,
+  "current_gate": 1.136619,
+  "results": [
+    {
+      "branch": "exp/r8-llc-llc_bingo_sms",
+      "commit": "172815b5f8f56916d0cbc69d321029001c7ef4ff",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r8_llc_llc_bingo_sms",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r8_llc_llc_bingo_sms",
+      "ok": true,
+      "storage_bytes": 71448,
+      "summary": "Implemented Probabilistic Multi-Level Spatial Footprint Prefetcher (agent_llc_ns::LlcBingoSms) in tasks/dpc4/agent_llc/llc_bingo_sms.hpp and wired it as a direct value member sms_ in agent_llc.h/agent_llc.cc with exact compile-time verified storage HW_STORAGE_BYTES = 71,448 B (69.77 KB <= 76 KB specialist cap <= 256 KB DPC-4 LLC cap), zero mutable static/global state, zero heap allocations, O(1) hot path, out-of-band probe preserved, strict intra-4KB physical page enforcement ((pf_cl >> 6) == page), and DRAM BW gating (halting at bw >= 11) + closed-loop PVT accuracy throttling. Run 1 (spec baseline) scored 0.992797 on train_mine (beating 0.99240). Run 2 (v2 refinement: miss-only AT allocation to eliminate LLC-hit AT pollution/suppression, immediate O(1) incremental +1 PHT updates on new AT touches paired with exact eviction -1 decay including existing-entry single-line decay, cooperative timely useful_prefetch PVT/AT reinforcement for upper-level prefetches, authoritative exact-PHT veto, and feedback-driven relative thresholds) improved train_mine to 0.992878 (+0.048% vs 0.99240 baseline, +3.37% vs 0.96055 Pythia) with gains across Graph/GAP (bc, pr, bfs on both FullBW and LimitBW) and gtrace_v2/charlie.",
+      "train_mine_score": 0.992878,
+      "target_level": "llc",
+      "train_mine_verified": 0.992878,
+      "train_gate_score": 1.139267,
+      "gate_fullbw_ipc": 1.80884,
+      "gate_limitbw_ipc": 1.461401,
+      "constraints_ok": true,
+      "decision": "PASS_STAGE1"
+    },
+    {
+      "branch": "exp/r8-llc-llc_timely_berti",
+      "commit": "ded5461a9db59006fd3fa2d151bcd211e987297c",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r8_llc_llc_timely_berti",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r8_llc_llc_timely_berti",
+      "ok": true,
+      "storage_bytes": 58892,
+      "summary": "Implemented header-only DRAM-latency-calibrated timely PC local-delta LLC prefetcher agent_llc_ns::LlcTimelyBerti (58,892 B = 57.51 KB, compile-time static_assert verified <= 64 KB and <= 256 KB) in tasks/dpc4/agent_llc/llc_timely_berti.hpp and wired into agent_llc.h / agent_llc.cc while preserving the out-of-band LlcResidualProbe. Includes 256-entry 4-way IMT (3,072 B), 512-entry 4-way multi-page HT (26,624 B), 1,024-entry 4-way timely delta confidence DT with periodic halving at total_fills >= 32 (24,576 B), 64-entry ip==0 conservative stride fallback (512 B), and 1,024-entry 4-way RPVF dedup/accuracy tracker (4,096 B), with strict intra-4KB-page enforcement ((pf_cl >> 6) == page), DRAM-BW gating (halt at bw >= 11, progressive degree/coverage tightening for bw 7..10, PQ headroom reservation), and closed-loop precision throttling. Achieved train_mine geomean score 0.992586 (beating 0.99240 target and 0.96055 Pythia baseline; mean fullbw_ipc=1.706246, limitbw_ipc=1.332465, llc_mpki=3.580388); an ablation iteration (miss-time IMT snapshotting + RPVF upper-level prefetch credit, 64,012 B) scored 0.992453, so the higher-scoring and smaller 58,892 B implementation was retained, rebuilt with zero warnings in agent_llc, and committed cleanly.",
+      "train_mine_score": 0.992586,
+      "target_level": "llc",
+      "train_mine_verified": 0.992586,
+      "train_gate_score": 1.131435,
+      "gate_fullbw_ipc": 1.802829,
+      "gate_limitbw_ipc": 1.456804,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    },
+    {
+      "branch": "exp/r8-llc-llc_ampm_zone",
+      "commit": "6909533f44da9d6b39dbfaca8ee270e3f70b230e",
+      "fullbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.fullBW.r8_llc_llc_ampm_zone",
+      "limitbw_binary": "/Users/yzzhang/dev/dev-agent-opt/build/bin/1C.limitBW.r8_llc_llc_ampm_zone",
+      "ok": true,
+      "storage_bytes": 53520,
+      "summary": "Implemented header-only LLC-AMPM++ specialist agent_llc_ns::LlcAmpmZone in tasks/dpc4/agent_llc/llc_ampm_zone.hpp and wired it into agent_llc.h / agent_llc.cc with exact compile-time storage accounting HW_STORAGE_BYTES = sizeof(agent_llc_ns::LlcAmpmZone) = 53,520 B (52.27 KB <= 60 KB specialist cap <= 256 KB DPC-4 LLC budget): 2048-entry 4-way AMT (49,152 B), 1024-entry 4-way RPSAT (4,096 B), 64-entry GSPS (256 B, mapping strides k in [-31,+31] to [0..62] with slot 63 reserved for Stage-B density cluster), and 12 B control scalars. Strictly intra-4KB physical page ((pf_cl >> 6) == page), zero heap allocations, zero mutable static/global state, O(1) hot path, out-of-band probe_ and prefetcher_cache_fill untouched. Eval Run 1 (demand-only) scored 0.992359 on train_mine; diagnostics revealed 76%-99.98% of LLC data misses arrive as upstream L1D/L2C access_type::PREFETCH (so ignoring PREFETCH blinded AMT and failed to credit PREFETCH->SUCCESS hits), plus harmonic multi-stride spray on dense streams and premature 4-issue per-page braking. Iteration 2 added upstream PREFETCH observation/crediting with stricter confirmation and bw>=8 halt for PREFETCH triggers (bw>=10 halt for demand), anti-harmonic stride filtering, per-page adaptive lookahead ramp (2->4->6 ahead of L2C on confirmed 4-point streams at low BW), and 8-issue per-page brake grace, raising train_mine score to 0.995262 (+0.288% vs 0.99240 R7 champion, +3.61% vs 0.96055 Pythia baseline) with broad gains across Graph/GAP (bfs +1.94%, bc +0.49%, pr +0.41%), gtrace_v2 (charlie +0.54%, merced_0072, yankee), ai-ml (stories42M +0.33%, sd +0.27%, vit +0.18%), and SPEC17 (cactuBSSN, nab).",
+      "train_mine_score": 0.995262,
+      "target_level": "llc",
+      "train_mine_verified": 0.995262,
+      "train_gate_score": 1.134767,
+      "gate_fullbw_ipc": 1.814942,
+      "gate_limitbw_ipc": 1.461005,
+      "constraints_ok": true,
+      "decision": "REJECT"
+    }
+  ]
+}

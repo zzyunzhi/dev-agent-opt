@@ -1,0 +1,489 @@
+{
+  "target_level": "joint",
+  "miner_outputs": [
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure L1D/L2C prefetch aggressiveness does not starve shared DRAM bandwidth under LimitBW.",
+          "estimated_kb": 32,
+          "failure_category": "bw_starvation",
+          "families_affected": [
+            "gtrace_v2/charlie",
+            "gtrace_v2/merced",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Dynamic credit throttling based on DRAM queue occupancy and latency pressure.",
+          "mechanism": "Unchecked prefetch emission from L1D/L2C under heavy long-horizon stream demands saturates DRAM channels, causing severe co-scheduled core slowdowns.",
+          "observed_pattern_evidence": "L2C issued counts are significantly lower than Pythia while maintaining higher accuracy, indicating overly conservative filtering or missed long-horizon streaming opportunities."
+        },
+        {
+          "bw_safety_note": "Preserve strict intra-page physical bounds while tracking stride history across long horizons.",
+          "estimated_kb": 128,
+          "failure_category": "long_horizon_coverage_loss",
+          "families_affected": [
+            "gtrace_v2/charlie",
+            "gtrace_v2/merced",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Multi-stride multi-page correlation tracker with confidence decay for 5M-20M horizons.",
+          "mechanism": "Long-horizon strides in gtrace_v2 benchmarks exceed standard confidence windows, causing prefetchers to drop profitable stream lines before they reach cache demand.",
+          "observed_pattern_evidence": "Modest IPC gains (+0.81% to +2.17%) despite large horizon workloads ([5000K+20000K]), showing that long-horizon prefetch coverage is under-exploited."
+        }
+      ],
+      "minibatch_id": "mb_00"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Unchecked L1D issuance in streaming workloads like roms_s (+14.75% FullBW vs +0.96% LimitBW) starves L2C/LLC and causes multi-core DRAM congestion under LimitBW.",
+          "estimated_kb": 150000,
+          "failure_category": "cross_level_bw_contention",
+          "families_affected": [
+            "SPEC17/654.roms_s",
+            "ai-ml/llama2_7b"
+          ],
+          "hardware_heuristic_idea": "Dynamic L1D/L2C credit reallocation and DRAM bandwidth throttling feedback loop based on current DRAM pressure and fill-level backpressure.",
+          "mechanism": "L1D prefetcher aggressively issues prefetch requests without accounting for LLC/L2C credit availability or DRAM bandwidth saturation, leading to severe slowdowns under LimitBW.",
+          "observed_pattern_evidence": "roms_s shows +14.75% FullBW speedup dropping to +0.96% under LimitBW, with massive L1D issued counts and high useless prefetches."
+        },
+        {
+          "bw_safety_note": "Long-horizon workloads (e.g., Graph/GAP/bc, sssp) suffer from poor L1D/L2C cross-level coordination over 1000K+4000K and 5000K+2000K horizons.",
+          "estimated_kb": 200000,
+          "failure_category": "long_horizon_coverage_gap",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "Graph/GAP/sssp",
+            "Graph/GMS/triangle_count"
+          ],
+          "hardware_heuristic_idea": "Implement multi-tier confidence gating and stride-history table aging to suppress low-accuracy high-uselessness L1D/L2C prefetches on irregular graph traversal patterns.",
+          "mechanism": "Inadequate long-horizon history tracking causes excessive useless L1D and L2C prefetches (e.g., Graph/GAP/bc L1D uselessness reaches 86,748 out of 110,041 issued), polluting caches and wasting bandwidth.",
+          "observed_pattern_evidence": "Graph/GAP/bc LimitBW speedup improves (+21.93%) when cache pollution is mitigated by bandwidth limits, but core prefetch accuracy remains exceptionally low (acc=0.151)."
+        }
+      ],
+      "minibatch_id": "mb_01"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "L1D prefetch volume must be throttled under high DRAM bandwidth pressure to avoid starving L2C and LLC prefetchers.",
+          "estimated_kb": 150,
+          "failure_category": "shared_dram_contention",
+          "families_affected": [
+            "gtrace_v2/charlie",
+            "gtrace_v2/merced",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Dynamic DRAM bandwidth feedback token bucket restricting L1D/L2C speculative issue rate when outstanding DRAM requests exceed threshold.",
+          "mechanism": "Unconstrained L1D/L2C prefetch issuance under FullBW saturates DRAM bandwidth channels, causing high latency and reduced useful accuracy for lower-level prefetchers.",
+          "observed_pattern_evidence": "L2C issued counts in current behavior are significantly lower than Pythia oracle issued counts across charlie, merced, and yankee traces."
+        },
+        {
+          "bw_safety_note": "Ensure long-horizon prefetch confidence scaling prevents premature cache pollution.",
+          "estimated_kb": 200,
+          "failure_category": "long_horizon_coverage",
+          "families_affected": [
+            "gtrace_v2/charlie",
+            "gtrace_v2/merced",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Multi-resolution stride and page stream tracking with adaptive distance extension based on hit-rate feedback.",
+          "mechanism": "Current L2C and LLC prefetchers fail to capture long-horizon streams (1M+ to 4M+ cycles) present in gtrace_v2 workloads, leading to low useful coverage compared to Oracle Pythia.",
+          "observed_pattern_evidence": "Oracle Pythia issues vastly more L2C prefetches with substantially higher useful counts than current model behavior in gtrace_v2 traces."
+        }
+      ],
+      "minibatch_id": "mb_02"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "L1D cross-page prefetching must respect DRAM bandwidth limits via credit counters to prevent starving L2C/LLC.",
+          "estimated_kb": 150,
+          "failure_category": "cross_page_bandwidth_saturation",
+          "families_affected": [
+            "ai-ml/llama2_7b",
+            "gtrace_v2/yankee",
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie",
+            "Graph/GAP/bc",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Implement adaptive per-core cross-page stream throttling using dynamic DRAM bandwidth feedback and page-edge distance checks.",
+          "mechanism": "Aggressive L1D virtual cross-page prefetching issues speculative requests across page boundaries without sufficient bandwidth throttling, saturating shared DRAM in 4C execution.",
+          "observed_pattern_evidence": "High cross-page miss percentages and large vpage/cl deltas in gtrace_v2 and Graph benchmarks under 1000K+4000K and 5000K+20000K horizons."
+        }
+      ],
+      "minibatch_id": "mb_03"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure cross-page prefetches in Graph/GAP and SPEC mcf check dram bandwidth before issuing speculative requests across page boundaries.",
+          "estimated_kb": 32,
+          "failure_category": "cross_page_bandwidth_saturation",
+          "families_affected": [
+            "Graph/GAP/sssp",
+            "Graph/GMS/triangle_count",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Implement a dynamic cross-page confidence threshold scaled inversely with avg_dram_bw to curb aggressive L1D cross-page stream allocation when memory bandwidth utilization is high.",
+          "mechanism": "Aggressive cross-page L1D stream and vpage delta allocations (e.g. mcf_s with 89.65% cross-page misses and sssp with 32.50%) bypass L2/LLC filtering and saturate DRAM bandwidth.",
+          "observed_pattern_evidence": "Graph_GAP_sssp_5 and SPEC17_605_mcf_s show high cross_page_miss_pct (32.5% and 89.6%) combined with significant DRAM bandwidth usage."
+        },
+        {
+          "bw_safety_note": "Limit vpage delta speculative depth when multi-core concurrency saturates memory controllers.",
+          "estimated_kb": 64,
+          "failure_category": "long_horizon_vpage_overshoot",
+          "families_affected": [
+            "Graph/GMS/triangle_count",
+            "gtrace_v2/merced",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Add horizon-aware tracking in L1D vpage trackers to restrict speculative stream degree to 1 or 2 when horizon reaches 5000K+2000K or higher.",
+          "mechanism": "Long horizon (5000K+2000K) executions in Graph and gtrace_v2 trigger massive vpage delta streams that pollute L1D state and degrade accuracy (useful_pf vs acc ratio).",
+          "observed_pattern_evidence": "Graph_GMS_gms_triangle_count shows large horizon (5000K+2000K) with substantial impact scores but low useful prefetch efficiency relative to total events."
+        }
+      ],
+      "minibatch_id": "mb_04"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure cross-page prefetchers throttle aggressively when dram_bw is high or cross_page_miss_pct exceeds budget thresholds.",
+          "estimated_kb": 30.8,
+          "failure_category": "cross_page_stream_boundary",
+          "families_affected": [
+            "ai-ml/vit",
+            "ai-ml/llama2_7b",
+            "gtrace_v2/charlie",
+            "gtrace_v2/merced",
+            "SPEC17/654.roms_s"
+          ],
+          "hardware_heuristic_idea": "Add adaptive cross-page boundary transition tracking in berti/l1d_xpage_stream to detect page crossings early and suppress speculative prefetches when off-page cache line deltas are sparse or high DRAM bandwidth is detected.",
+          "mechanism": "Cross-page cache line misses occurring near 4KB page boundaries (page_edge_pct up to 41.5%) cause Berti and l1d_xpage_stream to fail tracking virtual-to-physical address translation discontinuities, leading to missed prefetch opportunities across page boundaries.",
+          "observed_pattern_evidence": "Events show significant cross-page misses (e.g. charlie_0012 with 14,740 cross_page_misses, llama2_7b with 2,224 cross_page_misses) and vpage deltas spanning page boundaries with delta values like {1: 1693, 5: 1669}."
+        },
+        {
+          "bw_safety_note": "Strictly budget speculative cache lines across pages to prevent DRAM bandwidth exhaustion.",
+          "estimated_kb": 30.8,
+          "failure_category": "bandwidth_contention",
+          "families_affected": [
+            "ai-ml/vit",
+            "SPEC17/654.roms_s"
+          ],
+          "hardware_heuristic_idea": "Incorporate dynamic DRAM bandwidth sensing (avg_dram_bw) directly into L1D prefetch issue gates, reducing prefetch degree when bandwidth utilization exceeds saturation limits.",
+          "mechanism": "High DRAM bandwidth demands (e.g. avg_dram_bw = 5.66 in roms_s and 1.58 in vit) coupled with aggressive L1D virtual prefetches exacerbate memory bus contention, violating multi-core fairness and starving L2C/LLC.",
+          "observed_pattern_evidence": "Summary fields show avg_dram_bw up to 5.66 with high useful_pf and miss counts, triggering core starvation and queuing delays in the JOINT co-design hierarchy."
+        }
+      ],
+      "minibatch_id": "mb_05"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "L1D/L2C coordination must respect BW limits; high zero-PC shares indicate stream or stride trackers are misattributing requests without instruction pointers, requiring robust fallback stream allocation.",
+          "estimated_kb": 12.5,
+          "failure_category": "zero_pc_and_bandwidth_starvation",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "gtrace_v2/yankee",
+            "ai-ml/llama2_7b",
+            "Graph/GAP/sssp",
+            "gtrace_v2/merced"
+          ],
+          "hardware_heuristic_idea": "Introduce an adaptive PC-less stream confidence detector and BW-aware credit gating in L2C to prevent premature saturation from high-density memory traversals.",
+          "mechanism": "High zero-PC share (up to 96.9%) combined with dense page footprints (avg_unique_lines_per_missed_4KB_page=64) causes L2C prefetchers to flood memory queues without proper PC attribution, leading to bandwidth congestion and diminished useful prefetch accuracy.",
+          "observed_pattern_evidence": "ai-ml/llama2_7b exhibits zero_pc_share=96.9% with 64.0/64 unique lines per page; Graph/GAP/bc shows 210,411 misses with 39.5% zero-PC share and heavy bw_miss_quartiles saturation."
+        }
+      ],
+      "minibatch_id": "mb_06"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure L2C prefetch generation respects page boundaries and throttles when queue occupancy is high to prevent DRAM saturation and core starvation.",
+          "estimated_kb": 42,
+          "failure_category": "DRAM bandwidth contention and core starvation in L2C graph/gtrace workloads",
+          "families_affected": [
+            "Graph/GMS/triangle_count",
+            "Graph/GAP/sssp",
+            "gtrace_v2/charlie",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Add adaptive memory bandwidth gating based on rolling L2 cache miss queues and credit tracking to throttle aggressive cross-page or zero-PC stream prefetches.",
+          "mechanism": "High-volume L2C cache misses with zero-PC shares (e.g., 63.1% in triangle_count and 45.9% in charlie) and high cross-page rates (62.4% in merced) saturate memory bandwidth during long-horizon phases, causing co-scheduled thread starvation.",
+          "observed_pattern_evidence": "Minibatch events show massive L2C residuals with zero-PC share up to 63.1% and high impact scores in Graph/GMS and gtrace_v2 workloads under 5000K+20000K horizons."
+        }
+      ],
+      "minibatch_id": "mb_07"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure L2 prefetch throttling or credit-tracking limits prefetches when DRAM bandwidth quartile is high (e.g. bw_miss_quartiles high), preventing saturation.",
+          "estimated_kb": 15,
+          "failure_category": "dram_bandwidth_starvation",
+          "families_affected": [
+            "SPEC17/654.roms_s",
+            "gtrace_v2/yankee",
+            "ai-ml/vit"
+          ],
+          "hardware_heuristic_idea": "Dynamic L2 credit-based rate limiter scaling with memory bandwidth pressure and PC zero-share detection.",
+          "mechanism": "High memory bandwidth consumption and dense page access (e.g. roms_s with avg_bw=5.7 and vit with high unique lines per page) lead to shared DRAM contention and prefetch pollution at L2C.",
+          "observed_pattern_evidence": "SPEC17/654.roms_s and ai_ml_vit show high cross-page rates or dense page misses (42.7-62.5 unique lines/page) with large DRAM bandwidth usage (bw_miss_quartiles)."
+        },
+        {
+          "bw_safety_note": "Zero-PC share (up to 92.9% in roms_s and 86.9% in vit) requires robust instruction-pointer-agnostic spatial stream tracking.",
+          "estimated_kb": 20,
+          "failure_category": "zero_pc_aliasing",
+          "families_affected": [
+            "SPEC17/654.roms_s",
+            "ai-ml/vit",
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Page-offset based delta correlation table with confidence filtering for zero-PC memory accesses.",
+          "mechanism": "High fraction of misses originating from PC=0x0 or anonymous code regions (zero_pc_share > 50-90%) defeats PC-indexed prefetch tables, causing low prefetch accuracy or missed prefetch opportunities.",
+          "observed_pattern_evidence": "Multiple events report zero_pc_share ranging from 56.5% to 92.9% (e.g., roms_s intra_4KB_page_misses with zero_pc_share=92.9%)."
+        },
+        {
+          "bw_safety_note": "Respect L2C physical intra-4KB page boundary constraints `(pf_cl >> 6) == ev.page` while expanding aggressive stream lookahead.",
+          "estimated_kb": 18,
+          "failure_category": "insufficient_stream_horizon",
+          "families_affected": [
+            "gtrace_v2/yankee",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Adaptive page-crossing stride predictor with multi-degree confidence feedback for long-horizon gtrace_v2.",
+          "mechanism": "Long-horizon 1000K+4000K evaluation reveals low useful prefetch rates and high average gaps (e.g. gtrace_v2/yankee avg_gap=382.5, mcf_s avg_gap=236.5) due to delayed or overly conservative stream advancement.",
+          "observed_pattern_evidence": "gtrace_v2/yankee has useful_pf=4777 vs acc=34094 and avg_gap=382.5; SPEC17/605.mcf_s has useful_pf=266 vs acc=29704."
+        }
+      ],
+      "minibatch_id": "mb_08"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Rate-limit directional spatial prefetches using L2C/LLC credit tracking when DRAM bandwidth quartiles show congestion.",
+          "estimated_kb": 8,
+          "failure_category": "long_horizon_server_misses",
+          "families_affected": [
+            "gtrace_v2/yankee",
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Add a compact intra-page directional spatial confidence tracker or expand SMS region tracking to capture bidirectional short-stride patterns within the 4KB page boundary.",
+          "mechanism": "Bidirectional & Multi-Stride Spatial Region Misses in Long-Horizon Server Traces",
+          "observed_pattern_evidence": "5M+20M horizon LLC intra-4KB misses show significant bidirectional short-stride clustering ({1:3901, -1:3353, 2:1424, -2:1130}) with high impact scores, indicating current LLC/L2C prefetchers miss backward/forward spatial patterns within 4KB pages."
+        },
+        {
+          "bw_safety_note": "Ensure prefetches are strictly gated by get_dram_bw() to prevent memory bandwidth saturation during dense graph traversals.",
+          "estimated_kb": 12,
+          "failure_category": "graph_traversal_intra_page_misses",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "Graph/GMS/triangle_count"
+          ],
+          "hardware_heuristic_idea": "Implement a lightweight page-offset bitmap or regional spatial group prefetcher in LLC for high-density pointer-chasing graph workloads.",
+          "mechanism": "Uncaptured Graph Traversal Intra-Page Clustering",
+          "observed_pattern_evidence": "Massive LLC impact (71166 and 42808 on GAP bc) with dense intra-4KB page delta clusters ({1:2993, 2:2732, 3:2394, 4:2317}) and high lines per page (~26.7), bypassing current LLC/L2C mechanisms."
+        },
+        {
+          "bw_safety_note": "Use dynamic credit allocation proportional to available DRAM bandwidth slots to avoid starving core fill buffers.",
+          "estimated_kb": 4,
+          "failure_category": "bandwidth_starvation_suppression",
+          "families_affected": [
+            "Graph/GAP/bc",
+            "Graph/GMS/triangle_count",
+            "gtrace_v2/yankee"
+          ],
+          "hardware_heuristic_idea": "Tune PcThrottleFilter and CreditTracker to allow selective high-confidence spatial prefetches even under moderate bandwidth pressure instead of blanket throttling.",
+          "mechanism": "BW-Gated Spatial Prefetch Suppression and Credit Starvation",
+          "observed_pattern_evidence": "High DRAM bandwidth quartiles (bw_quartiles=[53143, 20358, 0, 0]) leading to cross-page and spatial prefetch suppression, causing uncaptured LLC misses."
+        }
+      ],
+      "minibatch_id": "mb_09"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure LLC and L2C prefetchers respect true DRAM bandwidth quartiles and throttle aggressive spatial/region prefetching when bandwidth is saturated.",
+          "estimated_kb": 15.5,
+          "failure_category": "Shared DRAM Contention & Bandwidth Starvation",
+          "families_affected": [
+            "Graph/GAP/sssp",
+            "SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Implement a shared CreditTracker/PcThrottleFilter extension in LLC to gate intra-4KB spatial prefetching when dram_bw is in high quartiles.",
+          "mechanism": "Aggressive LLC intra-4KB spatial and next-line prefetching on memory-intensive pointer-chasing and pointer-heavy workloads (Graph/GAP/sssp, SPEC17 mcf) under high DRAM bandwidth utilization leads to downstream queue clogging and starvation.",
+          "observed_pattern_evidence": "Graph/GAP/sssp and SPEC17 mcf_s show high impact scores (9575.0, 8957.0) with dense intra-4KB spatial deltas and significant cross-page or high DRAM bandwidth usage."
+        },
+        {
+          "bw_safety_note": "Maintain strict intra-4KB page boundaries for LLC region/spatial prefetches to prevent invalid address generation across page faults.",
+          "estimated_kb": 22,
+          "failure_category": "Intra-Page Spatial Prefetch Inadequacy",
+          "families_affected": [
+            "gtrace_v2/yankee",
+            "gtrace_v2/merced",
+            "gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Add a lightweight spatial region prefetcher table in LLC that tracks small positive/negative deltas (\u00b11, \u00b12, \u00b13) within 4KB pages for server traces.",
+          "mechanism": "Server gtrace_v2 traces exhibit strong local delta clustering (deltas \u00b11, \u00b12, \u00b13) within 4KB pages that current LLC bingo/SMS filters fail to capture adequately, resulting in large residual LLC intra-4KB misses.",
+          "observed_pattern_evidence": "Multiple gtrace_v2 instances (yankee, merced, charlie) exhibit significant llc_intra_4KB_misses with dominant top_same_page_llc_miss_deltas concentrated around small offsets (1, -1, 2, -2)."
+        }
+      ],
+      "minibatch_id": "mb_10"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Must incorporate dynamic per-core bandwidth quartile feedback or local credit tracking to prevent high-bandwidth AI-ML streams (e.g. llama2 with avg_dram_bw > 6.0) from saturating shared memory channels.",
+          "estimated_kb": 1.5,
+          "failure_category": "shared_dram_contention",
+          "families_affected": [
+            "ai-ml/llama2_7b",
+            "SPEC17/654.roms_s"
+          ],
+          "hardware_heuristic_idea": "Introduce a shared DRAM bandwidth quartile detector in the LLC controller that scales down aggressive spatial/next-line prefetches when DRAM contention is high.",
+          "mechanism": "High-bandwidth workloads like llama2 saturate the DRAM channels, while L1D/L2C do not adequately throttle prefetches based on real-time DRAM queue pressure, starving LLC and co-scheduled cores.",
+          "observed_pattern_evidence": "llama2_7b exhibits high avg_dram_bw (6.47) and delta=1 spatial bursts that overwhelm memory bandwidth."
+        },
+        {
+          "bw_safety_note": "Ensure spatial prefetchers in LLC/L2C verify page boundary crossings (cross_page > 99%) before issuing off-page or multi-line requests.",
+          "estimated_kb": 2,
+          "failure_category": "cross_page_inefficiency",
+          "families_affected": [
+            "gtrace_v2/yankee",
+            "gtrace_v2/merced"
+          ],
+          "hardware_heuristic_idea": "Add cross-page tracking and distance-based filtering to suppress spatial prefetching when cross_page traffic exceeds 95%.",
+          "mechanism": "Server traces like gtrace_v2/yankee show extreme cross-page miss rates (>99%), causing spatial prefetchers to generate useless line requests across 4KB boundaries.",
+          "observed_pattern_evidence": "gtrace_v2_yankee_yankee_0019 shows 99.19% cross_page traffic with scatter-gather delta distributions."
+        },
+        {
+          "bw_safety_note": "Keep stride tables compact and index via hash of PC and delta to handle long-horizon stream history without exceeding size limits.",
+          "estimated_kb": 1,
+          "failure_category": "long_horizon_coverage",
+          "families_affected": [
+            "gtrace_v2/charlie",
+            "SPEC17/654.roms_s"
+          ],
+          "hardware_heuristic_idea": "Implement a lightweight regional history table (RHT) in LLC that tracks frequent small-delta strides (+1, +3, +6) within 4KB pages over long horizons (5M+20M cycles).",
+          "mechanism": "Long-horizon gtrace_v2 and SPEC workloads have dense intra-page spatial patterns (e.g. delta=1 with 640 counts) that current LLC bingo/SMS logic fails to capture due to horizon filtering or insufficient confidence tracking.",
+          "observed_pattern_evidence": "gtrace_v2_charlie and SPEC17 roms_s show heavy concentration of delta=1 and delta=3 LLC misses within 4KB pages."
+        }
+      ],
+      "minibatch_id": "mb_11"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure L2C/LLC credit limits dynamically scale with measured DRAM bandwidth (e.g. avg_bw >= 11) rather than clamping aggressive prefetchers to near-zero issue rates (e.g. nab_s L2C dropping from 257k to 3.1k).",
+          "estimated_kb": 15,
+          "failure_category": "mc4c_contention_slowdown",
+          "families_affected": [
+            "4C/MC_AllMix_0/gtrace_v2/merced",
+            "4C/MC_AllMix_0/Graph/GMS/triangle_count",
+            "4C/MC_AIML_0/ai-ml/vit",
+            "4C/MC_SPEC17_0/SPEC17/644.nab_s",
+            "4C/MC_AIML_0/ai-ml/llama2_7b",
+            "4C/MC_Google_0/gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Implement a multi-core bandwidth-aware credit redistribution table that prevents global credit throttling from completely starving individual core L2C prefetchers when high-accuracy workloads are active.",
+          "mechanism": "Over-aggressive L2C prefetch credit throttling in 4C mixes (e.g. PcThrottleFilter / CreditTracker clamping L2C issue rates by >90% on vit and nab_s under high DRAM contention).",
+          "observed_pattern_evidence": "L2C issued counts collapse dramatically in 4C compared to base (e.g., nab_s L2C issued drops from 257,934 to 3,120; vit L2C issued drops from 1,176,904 to 25,575) despite high useful prefetch utility."
+        },
+        {
+          "bw_safety_note": "Enforce strict cross-page filtering and page-boundary hysteresis in L1D prefetchers to prevent unconstrained cross-page requests from bypassing bandwidth limits.",
+          "estimated_kb": 12,
+          "failure_category": "mc4c_contention_slowdown",
+          "families_affected": [
+            "4C/MC_AIML_0/ai-ml/llama2_7b",
+            "4C/MC_Google_0/gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Add a cross-page prefetch penalty filter that tracks page boundary crossing frequency and dynamically throttles L1D prefetch issuance when DRAM DBUS congestion exceeds safety thresholds.",
+          "mechanism": "L1D cross-page prefetch high-accuracy BW bypass saturating DRAM channels and causing asymmetric core slowdowns.",
+          "observed_pattern_evidence": "High volume of cross-page and page-edge misses (e.g. 22,693 page edge misses in llama2_7b and 31,334 cross-page misses in gtrace_v2 chalie) coinciding with high DBUS congested cycles (avg_bw >= 11)."
+        },
+        {
+          "bw_safety_note": "Coordinate cross-core bandwidth quotas at the shared LLC/DRAM interface to prevent asymmetric core acceleration at the expense of victim core starvation.",
+          "estimated_kb": 10,
+          "failure_category": "mc4c_contention_slowdown",
+          "families_affected": [
+            "4C/MC_AIML_0/ai-ml/llama2_7b",
+            "4C/MC_Google_0/gtrace_v2/charlie"
+          ],
+          "hardware_heuristic_idea": "Introduce fair-share allocation counters in the shared LLC prefetch controller to balance prefetch bandwidth across co-scheduled cores, mitigating extreme IPC variance (+19.7% vs -4.2%).",
+          "mechanism": "Asymmetric 4C core resource monopolization where memory-intensive cores consume uncoordinated DRAM bandwidth while latency-sensitive server/AI cores suffer unmitigated throttling.",
+          "observed_pattern_evidence": "Extreme IPC divergence in MC_AIML_0 where core0/core2 gain +18-19% IPC while core3 and mixed workloads experience contention slowdowns."
+        }
+      ],
+      "minibatch_id": "mb_12"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure cross-page prefetchers do not bypass bandwidth caps during high-contention 4C workloads.",
+          "estimated_kb": 25,
+          "failure_category": "mc4c_contention_slowdown",
+          "families_affected": [
+            "4C/MC_Google_0/gtrace_v2/merced",
+            "4C/MC_Graph_0/Graph/GMS/triangle_count",
+            "4C/MC_SPEC17_0/SPEC17/605.mcf_s"
+          ],
+          "hardware_heuristic_idea": "Introduce dynamic DRAM bandwidth-aware filtering in L1D/L2C/LLC cross-page engines to throttle prefetch aggressiveness when DRAM bus congested cycles exceed safe thresholds.",
+          "mechanism": "L1D cross-page high-accuracy prefetching bypasses bandwidth constraints under 4C multi-core contention, saturating shared DRAM and starving co-scheduled L2C/LLC accesses.",
+          "observed_pattern_evidence": "Core1/Core2/Core3 and SPEC/Graph mixes exhibit high DRAM row buffer misses and DBUS congested cycles alongside massive L1D cross-page prefetch issues."
+        }
+      ],
+      "minibatch_id": "mb_13"
+    },
+    {
+      "findings": [
+        {
+          "bw_safety_note": "Ensure L1D cross-page stream budget and high accuracy bypass mechanisms respect global DRAM bandwidth limits when combined with L2C/LLC.",
+          "estimated_kb": 100,
+          "failure_category": "mc4c_contention_slowdown",
+          "families_affected": [
+            "4C/MC_SPEC17_0/SPEC17/654.roms_s",
+            "4C/MC_SPEC17_0/SPEC17/605.mcf_s",
+            "4C/MC_AllMix_0/SPEC17/605.mcf_s",
+            "4C/MC_AllMix_0/ai-ml/llama2_7b"
+          ],
+          "hardware_heuristic_idea": "Implement a unified cross-level DRAM bandwidth credit and throttling guard across L1D, L2C, and LLC that dynamically scales back L1D high-accuracy/cross-page prefetch issuance when shared DRAM bandwidth congestion or DBUS cycles exceed critical thresholds.",
+          "mechanism": "L1D cross-page prefetcher aggressively issues prefetches (e.g. 432k issued, 95.7% accuracy in roms_s and 409k issued, 99% accuracy in llama2_7b) bypassing standard throttling when bus congestion is high, saturating shared DRAM and starving co-scheduled L2C/LLC requests.",
+          "observed_pattern_evidence": "Core1 roms_s shows L1D issued 432741 with mpki 31.36 and high cross-page misses (80918 out of 89631), while DRAM dbus congested cycles remain high (~4.36-4.41), causing core performance degradation under 4C multi-core execution."
+        }
+      ],
+      "minibatch_id": "mb_14"
+    }
+  ],
+  "proposals": [
+    {
+      "detailed_cpp_spec": "Co-design a 100% hardware-clean, zero-global-state cross-level 4C fair-share DRAM-BW & accuracy controller spanning `agent_llc`, `agent_l2c`, and `agent_l1d` using ChampSim's official architectural `uint32_t pf_metadata` response channel (verified in `third_party/champsim/src/cache.cc`: `agent_llc::prefetcher_cache_operate/fill` return value -> `agent_l2c::prefetcher_cache_fill` `metadata_in` -> `agent_l2c` return value -> `agent_l1d::prefetcher_cache_fill` `metadata_in`; `intern_->cpu` is set to the requesting core ID on every LLC operate and fill call).\n\n### Component 1: `tasks/dpc4/agent_llc/specialists/llc_fairshare_monitor.hpp` (`LlcFairShareMonitor`, exact `128 B` in LLC)\n- Namespace `agent_llc_ns`, `static constexpr size_t STORAGE_BYTES = 128; static_assert(sizeof(LlcFairShareMonitor) == 128);`\n- Fields (fixed `std::array`, zero heap/static):\n  - `std::array<uint16_t, 4> core_dram_reqs_{};` (8 B): off-chip LLC miss count (`cache_hit == 0`, demand + prefetch) per core `0..3`.\n  - `std::array<uint16_t, 4> core_pf_reqs_{};` (8 B): off-chip LLC prefetch miss count per core.\n  - `std::array<uint16_t, 4> core_accesses_{};` (8 B): total LLC accesses per core in current window.\n  - `uint16_t total_dram_reqs_ = 0;` (2 B), `uint16_t total_accesses_ = 0;` (2 B), `uint16_t bw_ema_q4_ = 0;` (2 B), `uint8_t active_cores_ = 1;` (1 B), `uint8_t pad_[97]{};` (97 B -> exact 128 B).\n- `void on_llc_operate(uint8_t cpu_raw, bool cache_hit, bool is_prefetch, uint8_t bw)`:\n  - `const uint8_t c = cpu_raw & 3u;`\n  - Update `bw_ema_q4_ = (3u * bw_ema_q4_ + (std::min<uint8_t>(bw, 15u) << 4)) >> 2;`\n  - Increment `core_accesses_[c]` and `total_accesses_`. If `total_accesses_ >= 2048u`, halve all `core_accesses_[i] >>= 1` and recompute `total_accesses_`.\n  - If `!cache_hit`: increment `core_dram_reqs_[c]`, `total_dram_reqs_`, and (if `is_prefetch`) `core_pf_reqs_[c]`. If `total_dram_reqs_ >= 512u`, halve all `core_dram_reqs_[i] >>= 1`, `core_pf_reqs_[i] >>= 1`, and recompute `total_dram_reqs_`.\n  - Recompute `active_cores_`: count cores `i < std::min<size_t>(NUM_CPUS, 4u)` with `core_dram_reqs_[i] >= 12u || core_accesses_[i] >= 48u`, clamped to `>= 1`.\n- `uint8_t compute_quota_tier(uint8_t cpu_raw, uint8_t bw) const`:\n  - `const uint8_t c = cpu_raw & 3u; const uint8_t eff_bw = std::max<uint8_t>(bw, static_cast<uint8_t>(bw_ema_q4_ >> 4));`\n  - If `NUM_CPUS <= 1 || active_cores_ <= 1u`: return `(eff_bw <= 7u) ? 0u : (eff_bw <= 10u) ? 1u : (eff_bw <= 12u) ? 2u : 3u;`\n  - Multi-core (`active_cores_ >= 2u`):\n    - If `eff_bw <= 7u || total_dram_reqs_ < 64u`: return `0u`.\n    - `uint32_t lhs = static_cast<uint32_t>(core_dram_reqs_[c]) * active_cores_; uint32_t rhs = total_dram_reqs_;`\n    - If `(eff_bw >= 9u && lhs * 4u >= rhs * 5u)` (`>= 1.25x` fair share) OR `(eff_bw >= 13u && lhs >= rhs)`: return `3u` (`DRAM_HOG`).\n    - If `eff_bw >= 10u && lhs * 4u < rhs * 3u` (`< 0.75x` fair share): return `(lhs * 5u < rhs * 2u) ? 0u : 1u` (`PROTECTED_VICTIM`).\n    - If `eff_bw >= 11u`: return `2u` (`FAIR_CONGESTED`).\n    - Return `1u`.\n- `uint32_t encode_meta(uint8_t cpu_raw, uint8_t bw, uint32_t metadata_in) const`:\n  - `const uint8_t tier = compute_quota_tier(cpu_raw, bw);`\n  - `const uint8_t is_4c = (NUM_CPUS > 1 && active_cores_ >= 2u) ? 1u : 0u;`\n  - `const uint8_t eff_bw = std::max<uint8_t>(bw, static_cast<uint8_t>(bw_ema_q4_ >> 4)) & 0xFu;`\n  - Return `(0xA5u << 24) | (uint32_t(tier & 3u) << 22) | (uint32_t(is_4c) << 21) | (uint32_t(eff_bw) << 17) | (metadata_in & 0x1FFFFu)`.\n- Integration in `agent_llc.h` & `agent_llc.cc`:\n  - Add member `agent_llc_ns::LlcFairShareMonitor fairshare_;`, include `sizeof(LlcFairShareMonitor)` in `agent_llc::HW_STORAGE_BYTES` (`71,576 B <= 262,144 B`, compile-time `static_assert`).\n  - In `prefetcher_cache_operate`: call `fairshare_.on_llc_operate(intern_->cpu, cache_hit != 0, type == access_type::PREFETCH, bw);`. Compute `tier = fairshare_.compute_quota_tier(intern_->cpu, bw)` and `is_4c = fairshare_.is_4c_active()`. Gate `sms_.on_operate`: pass `eff_llc_bw = (is_4c && tier == 3u && bw >= 9u) ? 11u : (is_4c && tier <= 1u && bw >= 11u && bw <= 12u) ? 10u : bw` so 4C DRAM hogs halt LLC prefetching at `bw >= 9` while protected under-share victim cores retain ultra-high-conf `deg=1` LLC prefetching at `bw 11..12`. Return `fairshare_.encode_meta(intern_->cpu, bw, metadata_in)`.\n  - In `prefetcher_cache_fill`: return `fairshare_.encode_meta(intern_->cpu, get_dram_bw(), metadata_in)`.\n\n### Component 2: `tasks/dpc4/agent_l1d/specialists/l1d_bw_acc_guard.hpp` (`L1dBwAccGuard`, exact `330 B <= 512 B` in L1D)\n- Namespace `agent_l1d_ns`, exact bit-level hardware accounting matching `agent_l1d.h`:\n  - **Table A (64-entry Berti Verification Filter: 16 sets x 4 ways)**: `valid(1) + hit(1) + lru(2) + line_tag(22) + ip_idx(6) = 32 bits` x 64 = `2,048 bits` (`256 B`).\n  - **Table B (64-entry direct-mapped Per-IP Berti Accuracy Table)**: `useful(4) + useless(4) = 8 bits` x 64 = `512 bits` (`64 B`).\n  - **Global Registers (`73 bits`)**: `berti_useful(10) + berti_unused(10) + berti_evicts(8) + bw_ema(8) + llc_quota_tier(2) + is_4c_mode(1) + meta_valid(1) + meta_age(12) + hog_toggle(1) + decay_ctr(14) + probe_ctr(6)`.\n  - `STORAGE_BITS = 2633`, `STORAGE_BYTES = (STORAGE_BITS + 7) / 8 = 330` (`static_assert(STORAGE_BYTES <= 512)`). Total L1D = `29,935 + 878 + 330 = 31,143 B <= 32,768 B` (`static_assert` in `agent_l1d.h`).\n- Methods (all O(1)):\n  - `void observe_llc_metadata(uint32_t metadata_in)`: if `(metadata_in >> 24) == 0xA5u`, extract `llc_quota_tier_ = (metadata_in >> 22) & 3u`, `is_4c_mode_ = ((metadata_in >> 21) & 1u) != 0`, `meta_valid_ = true`, `meta_age_ = 0`.\n  - `void on_demand(uint64_t line_addr, uint64_t ip, uint8_t dram_bw)`: update 4.4 `bw_ema_` every 16 demands; increment `meta_age_` (at `>= 4096`, decay `llc_quota_tier_` toward local BW tier and clear `meta_valid_`); every 128 demands decay 1 of 64 `ip_stats_` entries (`useful >>= 1; useless >>= 1`) for long-horizon adaptation; check Table A for `line_addr` -> if found and `!hit`, set `hit = 1`, `++berti_useful_` (halving `berti_useful_, berti_unused_` when sum >= 256), and credit `ip_stats_[f.ip_idx].useful` (halving at 15).\n  - `void on_berti_issue(uint64_t pf_line_addr, uint64_t ip)`: insert into Table A (`ip_idx = hash(ip) & 63u`); on evicting valid entry with `hit == 0`, increment `berti_unused_` and `ip_stats_[vic.ip_idx].useless` (halving at 15).\n  - `void on_l1d_evict(uint64_t evicted_line_addr)`: if present in Table A with `hit == 0`, mark invalid and immediately charge `berti_unused_` & `ip_stats_[entry.ip_idx].useless`.\n  - `struct BertiGate { uint8_t max_bursts; bool allow_med_conf; bool allow_intra_b; uint8_t eff_quota_tier; bool is_4c; };`\n  - `BertiGate evaluate_berti(uint64_t ip, uint8_t dram_bw)`:\n    - Compute `eff_bw = std::max<uint8_t>(dram_bw, bw_ema_ >> 4)`, `total = berti_useful_ + berti_unused_`, `acc_pct = (total >= 32) ? (100u * berti_useful_ / total) : 70u`, `ip_noisy = (e.useless >= 8u && e.useless >= 3u * e.useful)`.\n    - `eff_tier = meta_valid_ ? llc_quota_tier_ : ((eff_bw <= 7u) ? 0u : (eff_bw <= 10u) ? 1u : (eff_bw <= 12u) ? 2u : 3u)`.\n    - **FullBW (`eff_bw <= 7 && eff_tier <= 1`)**: if `(total >= 32 && acc_pct < 25u) || ip_noisy`: `{max_bursts=1, allow_med_conf=false, allow_intra_b=true}`; else full vanilla `{3, true, true}`.\n    - **Protected 4C Victim (`is_4c_mode_ && meta_valid_ && eff_tier <= 1 && eff_bw >= 8`)**: `{max_bursts=(acc_pct>=55?2:1), allow_med_conf=(acc_pct>=50 && !ip_noisy), allow_intra_b=!ip_noisy}`.\n    - **Moderate BW (`eff_bw 8..10 && eff_tier <= 2`)**: `{max_bursts=(acc_pct>=65?2:(acc_pct>=35?1:0)), allow_med_conf=(acc_pct>=50 && !ip_noisy), allow_intra_b=(acc_pct>=25 || (probe_ctr_++ & 15u)==0u)}`.\n    - **High BW / 1C LimitBW (`eff_bw 11..12 || eff_tier == 2`)**: `{max_bursts=(acc_pct>=75 && eff_bw<=11 ? 1 : 0), allow_med_conf=false, allow_intra_b=(!ip_noisy && (acc_pct>=45 || (probe_ctr_++ & 31u)==0u))}`.\n    - **4C DRAM HOG (`is_4c_mode_ && eff_tier == 3 && eff_bw >= 9`) or Extreme Saturation (`eff_bw >= 13`)**: `max_bursts = 0`, `allow_med_conf = false`; toggle `hog_toggle_ ^= 1u`; `allow_intra_b = (!ip_noisy && acc_pct >= 65u && eff_bw <= 13u && (!is_4c_mode_ || eff_tier != 3u || eff_bw < 11u || hog_toggle_ == 0u))`.\n- Integration in `agent_l1d.cc` & `l1d_xpage_stream.hpp`:\n  - Call `bw_guard_.observe_llc_metadata(metadata_in)` and `bw_guard_.on_l1d_evict(evicted_addr >> LOG2_BLOCK_SIZE)` in `agent_l1d::prefetcher_cache_fill`.\n  - In `agent_l1d::prefetcher_cache_operate`: gate Berti's burst loop by `gate.max_bursts` (do not set `last_burst` when `gate.max_bursts == 0`), gate medium-confidence (`match_confidence == 0`) single-line Berti by `gate.allow_med_conf` and all single-line Berti by `gate.allow_intra_b`, and call `bw_guard_.on_berti_issue(pf_line_addr, ip)` on every successful vanilla Berti `prefetch_line`.\n  - **Close `L1dXPageStream`'s `high_acc` DRAM-BW Bypass**: pass `(gate.eff_quota_tier, gate.is_4c)` to `allow_berti_xpage(...)` and `emit_xpage_prefetches(...)`:\n    - In `allow_berti_xpage`: remove unconditional `if (high_acc) return true;`! If `is_4c && eff_tier == 3u`: reject when `bw >= 11u`, else allow only `high_acc` with `out_fill_l1 = (bw <= 9u)`. Else if `bw >= 13u`: allow ONLY if `is_4c && eff_tier <= 1u && high_acc` (`out_fill_l1 = false`). Else if `high_acc`: `out_fill_l1 = (bw <= 11u || (is_4c && eff_tier <= 1u)); return true;`.\n    - In `emit_xpage_prefetches`: if `is_4c && eff_tier == 3u`: at `bw >= 11u` set `lookahead = 0`; at `bw 9..10` set `lookahead = high_acc ? 1 : 0, max_issue = 1`. Else at `bw >= 13u`: `lookahead = (is_4c && eff_tier <= 1u && high_acc) ? 1 : 0; max_issue = lookahead;`. Else at `bw 10..12`: `lookahead = high_acc ? (eff_tier <= 1u ? 2 : 1) : (eff_tier <= 1u ? 1 : 0); max_issue = 1;`.\n\n### Component 3: Zero-Extra-Byte L2C Victim-Core Un-Starving & Late-Rate Death-Spiral Fix (`tuning_true_bw_l2_policy.hpp`, `agent_l2c.cc`, `tuning_adaptive_lookahead.hpp`)\n- In `TrueBwL2Policy` (`sizeof == 128 B` UNCHANGED \u2014 carve 8 B out of `reserved_[32]` -> `reserved_[24]`!):\n  - Add `uint32_t last_llc_meta_ = 0; uint16_t llc_meta_age_ = 0; uint8_t llc_quota_tier_ = 1; uint8_t llc_flags_ = 0;` (`bit0=valid, bit1=is_4c`).\n  - `void observe_llc_metadata(uint32_t meta)`: if `(meta >> 24) == 0xA5u`, store `last_llc_meta_ = meta`, `llc_quota_tier_ = (meta >> 22) & 3u`, `llc_flags_ = 1u | (((meta >> 21) & 1u) << 1)`, `llc_meta_age_ = 0`.\n  - `uint32_t relay_metadata_to_l1d(uint32_t meta_in) const`: if `(meta_in >> 24) == 0xA5u` return `meta_in`; if `(llc_flags_ & 1u) != 0u` return `last_llc_meta_`; return `meta_in`.\n  - In `on_access`: increment `llc_meta_age_`; if `llc_meta_age_ >= 4096u`, clear `llc_flags_ &= ~1u`.\n  - `uint8_t effective_core_bw(uint8_t dram_bw) const`:\n    - If `(llc_flags_ & 3u) == 3u` (valid + active 4C):\n      - `const bool core_noisy = (core_total_win_ >= 112u && core_accuracy() < 0.45);`\n      - If `llc_quota_tier_ == 0u && !core_noisy`: return `std::min<uint8_t>(dram_bw, 9u);` (protects severely starved victim cores like `nab_s`, `vit`, `merced` from the `bw >= 11` cliff!).\n      - If `llc_quota_tier_ == 1u && !core_noisy`: return `std::min<uint8_t>(dram_bw, 10u);` (keeps gentle high-BW L2C prefetching & `s5`/`s6` alive!).\n      - If `llc_quota_tier_ == 3u`: return `std::min<uint8_t>(15u, static_cast<uint8_t>(dram_bw + 2u));` (tightens 4C DRAM hogs 2 tiers earlier!).\n    - Return `dram_bw`.\n- In `agent_l2c.cc`:\n  - Call `bw_policy_.observe_llc_metadata(metadata_in)` in `prefetcher_cache_fill` and return `bw_policy_.relay_metadata_to_l1d(metadata_in)`.\n  - Ensure ALL return paths of `prefetcher_cache_operate` return `bw_policy_.relay_metadata_to_l1d(metadata_in)` (so L1D receives quota updates on L2C hits too!).\n  - Compute `const uint8_t eff_bw = bw_policy_.effective_core_bw(bw);` and feed `eff_bw` into `compute_bw_pressure(eff_bw, mshr_occ)`, `bw_hi`, `ev.dram_bw`, `lookahead_ctrl_.decide`, `bw_shared_guard`, `is_noisy_neighbor`, `decide_fill_l2`, and `BwTimelinessController::decide_issue_action` (while keeping `bw_mon_.on_access(bw, ...)` and `probe_` on raw `bw`).\n- In `tuning_adaptive_lookahead.hpp` (line ~150): fix the 4C contention late-rate death spiral \u2014 replace `if (prec < 0.55 && late_rate > 0.60) return DispatchDecision{0, 0, false};` with: only return `{0, 0, false}` when `prec < 0.45 && late_rate > 0.65`, while returning `{1, 1, prec >= 0.50}` for `prec in [0.45, 0.55)` so latency inflation from a noisy neighbor never kills a victim core's lookahead to zero.",
+      "max_kb_budget": 1,
+      "slug": "joint_fairshare_bw_coord",
+      "specialist_filename": "tasks/dpc4/agent_l1d/specialists/l1d_bw_acc_guard.hpp",
+      "target_mechanism": "Cross-level 4C fair-share DRAM-BW quota arbitration (LLC->L2C->L1D pf_metadata sideband), L1D Berti accuracy/BW guard + closing L1dXPageStream high_acc BW bypass, and L2C victim-core un-starving + late-rate death-spiral fix",
+      "title": "Cross-Level 4C Fair-Share DRAM-BW Arbiter & Coordinated L1D/L2C/LLC Quota Control",
+      "why_helps_3track_and_long_horizon": "Directly fixes the #1 multi-minibatch bottleneck (mb_01, mb_03, mb_04, mb_05, mb_12, mb_13, mb_14): (1) 4C MC HarmonicSpeedup jumps massively because LLC's fair-share monitor stops DRAM hogs (roms_s 432k L1D issued, llama2_7b 409k L1D issued) from bypassing BW limits at L1D/L2C/LLC while simultaneously un-starving under-share victim cores at L2C (reversing the 98% L2C collapse on nab_s 257k->3.1k and vit 1.17M->25.5k and eliminating the late_rate>0.60 death spiral); (2) 1C LimitBW improves sharply by capping vanilla Berti bursts & closing L1dXPageStream's bw>=13 high_acc bypass on roms_s (+0.96% LimitBW vs +14.75% FullBW) and cutting Graph/GAP/bc's 86,748 useless L1D prefetches; (3) 1C FullBW gains on irregular Graph/SPEC workloads while preserving 100% FullBW streaming aggression; (4) fast 512-miss LLC windows, 256-evict L1D windows, and periodic 8K-demand IP decay remain responsive across 5M+20M..200M horizons."
+    },
+    {
+      "detailed_cpp_spec": "Exploit shared LLC's **190.7 KB unused hardware budget** (`71,448 / 262,144 B`) to build a core-partitioned, upstream-deduped, long-horizon-aged LLC spatial & active-page bidirectional delta/cluster prefetcher in `tasks/dpc4/agent_llc/specialists/llc_multicore_spatial_engine.hpp` (replacing `LlcBingoSms` inside `agent_llc`, touching ZERO files in `agent_l1d` or `agent_l2c`).\n\n### Exact Hardware Tables & Compile-Time Accounting (`180,368 B` = `176.14 KB <= 262,144 B`)\nAll structures use fixed-size `std::array`, zero heap allocations, ZERO mutable `static`/global state, and descending alignment order (8 -> 4 -> 2 -> 1) for zero hidden struct padding (`static_assert(sizeof(LlcMultiCoreSpatialEngine) == 180368)`):\n1. **Core-Aware Accumulation Table (`AT`: `256 sets x 8 ways = 2,048 active 4 KB pages`, `32,768 B` + `1,024 B` LRU)**:\n   - `struct AtEntry` (exact `16 B`, `static_assert(sizeof(AtEntry) == 16)`):\n     - `uint64_t footprint` (8 B): 64-bit demand access bitmap within 4 KB physical page (touch count computed in O(1) via `__builtin_popcountll(footprint)`!).\n     - `uint32_t page_tag` (4 B): `static_cast<uint32_t>(page >> 8)`.\n     - `uint16_t trigger_pc_sig` (2 B): folded 16-bit PC hash (`0` if `ip == 0`).\n     - `uint8_t trigger_off_flags` (1 B): `[5:0]=trigger_offset`, `[6]=valid`, `[7]=cluster_emitted`.\n     - `uint8_t last_off_core` (1 B): `[5:0]=last_offset`, `[7:6]=core_id (0..3)`.\n   - `std::array<uint32_t, 256> at_lru_packed_` (`1,024 B`): 8 ways x 3-bit exact LRU stack per set.\n   - **4C Soft Per-Core Way Cap**: When `NUM_CPUS > 1`, if allocating a new AT entry for `cpu` and `cpu` already owns `>= 4` of the 8 ways in the set, evict the LRU way *among `cpu`'s own ways* (preventing high-MPKI streaming cores like `llama2_7b`/`roms_s` from thrashing `gtrace_v2`/`Graph` active pages out of AT!).\n2. **Core-Salted Expanded Bingo PHTs (`121,856 B` total)**:\n   - Reuse exact 28-byte bit-packed `PhtEntry` (64 x 3-bit saturating confidence counters in `std::array<uint8_t, 24>` + `uint16_t tag` + `uint8_t train_cnt` + `uint8_t meta`, `static_assert(sizeof(PhtEntry) == 28)`).\n   - `pht_exact_`: `512 sets x 4 ways = 2,048 entries` (`57,344 B`, 2x current). Key salts `core_id`: `exact_key(core_id, pc_sig, offset)`.\n   - `pht_rel_`: `512 sets x 4 ways = 2,048 entries` (`57,344 B`, 2x current). Key salts `core_id`: `rel_key(core_id, pc_sig)`.\n   - `pht_off_`: `4 cores x 64 trigger offsets = 256 entries` (`7,168 B`) \u2014 strictly private per-core zero-PC (`ip == 0`) PHT!\n   - **Long-Horizon Periodic PHT Aging (0 extra table bytes)**: every 64 AT evictions, sweep 1 of 512 sets in `pht_exact_` and `pht_rel_` (full sweep every 32,768 page evictions): if `train_cnt >= 16u`, halve `train_cnt = (train_cnt >> 1) + 2u` and decrement any 3-bit slot confidence `> 1` by 1 -> prevents 5M+20M..200M phase lock-in without hurting steady-state patterns.\n3. **4x Core-Aware Prefetch Verification Table (`PVT`: `512 sets x 8 ways = 4,096 entries x 4 B = 16,384 B`)**:\n   - Each `uint32_t` packs `[31:9]=tag(23b: (cl_addr >> 9) & 0x7FFFFFu)`, `[8]=valid`, `[7]=hit_counted`, `[6:5]=core_id(2b)`, `[4:3]=src_engine(2b: 0=EXACT, 1=REL, 2=OFF, 3=DELTA_CLUSTER)`, `[2:0]=lru(3b)`.\n   - Updates **per-core, per-engine** counters `core_stats_[cpu].issued[eng]` and `core_stats_[cpu].useful[eng]` (individually halved when `issued >= 256u`) so a noisy core NEVER poisons an accurate core's LLC accuracy gate and the new Active-Page Delta/Cluster engine is independently accuracy-throttled!\n4. **Upstream L1D/L2C Prefetch Deduplication Filter (`256 sets x 4 ways = 1,024 entries x 4 B = 4,096 B`)**:\n   - Each `uint32_t` packs `[31:3]=tag(29b: (cl_addr >> 8) & 0x1FFFFFFFu)`, `[2]=valid`, `[1:0]=lru(2b)`.\n   - On `type == access_type::PREFETCH && cache_hit == 0` (upper-level L1D/L2C prefetch missed LLC and is already heading to DRAM), insert `cl_addr` into `upper_pf_dedup_`.\n   - On demand access to `cl_addr`, invalidate matching `upper_pf_dedup_` entry (if present).\n   - LLC skips emitting any candidate `pf_cl` present in EITHER `pvt_contains(pf_cl)` OR `upper_dedup_contains(pf_cl)` -> eliminates redundant LLC-to-DRAM duplicate prefetches!\n5. **NEW Active-Page Bidirectional Short-Delta & Dense-Cluster Engine (`4,096 B` Markov + `128 B` Per-Core Stats + `16 B` Scalars)**:\n   - Runs on **AT HIT** (2nd+ demand access to an already-active 4 KB page, where current `LlcBingoSms` returns early!).\n   - **Per-Core Cross-Page Scatter Gate (`core_stats_[cpu].multi_touch_ema_q8`)**: on every AT eviction, update Q0.8 EWMA (`(15 * ema + (popcnt >= 2 ? 255 : 0)) >> 4`). If `multi_touch_ema_q8 < 20u` (`<8%` multi-touch pages, e.g. `gtrace_v2/yankee_0019` with `99.19%` cross-page traffic!), immediately skip active-page speculation!\n   - **Table: `delta_markov_[4][128]` (`4 cores x 128 states x 8 B = 4,096 B`)**:\n     - `struct DeltaMarkovEntry` (`8 B` exact): `int8_t d1, d2, d3; uint8_t c1, c2, c3, total, flags;`\n     - State index (7 bits): `((encode_delta17(prev_delta) & 0x1Fu) << 2) | ((offset >> 4) & 0x3u)` (previous signed delta in `[-8..+8]` combined with 4 KB page quadrant `0..3`).\n     - Trained on EVERY AT hit when `delta = int(offset) - int(e.last_offset)` satisfies `1 <= |delta| <= 8` (halving `c1,c2,c3,total` at `total >= 30u`; periodic 1-entry aging every 256 accesses for long horizons).\n     - On AT hit with **demand LLC miss (`is_demand && cache_hit == 0`)** and `bw <= 8u` and `multi_touch_ema_q8 >= 20u`:\n       - Compute per-core `dc_acc = (dc_issued >= 48u) ? (100u * dc_useful / dc_issued) : 65u`. If `(bw <= 4u && dc_acc < 45u)` or `(bw >= 5u && dc_acc < 60u)`, suppress!\n       - **Sub-mode 5A (Bidirectional Short-Delta Markov)**: query `delta_markov_[cpu][state]`. Emit top-1 (and top-2 if `bw <= 4u && dc_acc >= 60u`) delta `d` whose probability `100 * c / (total + 1)` meets `>= 50%` (`bw <= 4`), `>= 62%` (`bw 5..6`), `>= 75%` (`bw 7..8`), strictly inside `[0..63]` (`(pf_cl >> 6) == page`), not in `e.footprint`, not in `pvt_`, and not in `upper_pf_dedup_`.\n       - **Sub-mode 5B (Active-Page Dense Cluster Continuation \u2014 0 extra table bytes)**: if `!e.cluster_emitted` and `popcount(e.footprint) >= 3` and local 8-line window around `offset` has `>= 3` demanded lines and `1 <= |delta| <= 4` and `bw <= 6u` (or `bw <= 8u && dc_acc >= 70u`): emit `1..2` (up to `3` at `bw <= 4u && dc_acc >= 65u`) untouched lines at `offset + k * step` (`step = (|delta| <= 2) ? delta : (delta > 0 ? 1 : -1)`), strictly checking `0 <= pf_off < 64` AND `(pf_cl >> 6) == page`, and mark `cluster_emitted` once emitted to prevent bursts on `GAP/sssp` or `mcf_s`.\n   - **Strict 4 KB Physical Page Invariant**: EVERY candidate across all 4 engines (`EXACT`, `REL`, `OFF`, `DELTA_CLUSTER`) MUST verify `0 <= pf_off < 64` AND `if ((pf_cl >> 6) != page) continue;`.\n   - **Integration in `agent_llc.h` & `agent_llc.cc`**:\n     - Replace `agent_llc_ns::LlcBingoSms sms_;` with `agent_llc_ns::LlcMultiCoreSpatialEngine sms_;`, pass `uint8_t cpu = static_cast<uint8_t>(intern_->cpu & 3u)` into `sms_.on_operate(...)`, update old R8 `76 * 1024` assert to `static_assert(HW_STORAGE_BYTES <= 200 * 1024, ...)` while strictly keeping `static_assert(HW_STORAGE_BYTES <= DPC4_LLC_BUDGET_BYTES, \"agent_llc hardware state exceeds official DPC-4 256 KB LLC budget!\");`.",
+      "max_kb_budget": 200,
+      "slug": "llc_multicore_delta_sms",
+      "specialist_filename": "tasks/dpc4/agent_llc/specialists/llc_multicore_spatial_engine.hpp",
+      "target_mechanism": "Core-partitioned 180 KB LLC Bingo-SMS expansion (4x AT with 4C way cap, 2x core-salted PHTs, private per-core PHT_OFF, 4x core-aware PVT, upstream L1D/L2C dedup, PHT aging) + Active-Page Bidirectional Short-Delta & Dense-Cluster Engine",
+      "title": "180 KB Core-Partitioned LLC Bingo-SMS & Active-Page Bidirectional Delta/Cluster Engine",
+      "why_helps_3track_and_long_horizon": "Directly attacks mb_09, mb_10, mb_11, and mb_12 using LLC's 190.7 KB unused budget (zero overlap with L1D/L2C): (1) 1C FullBW gains strongly on 59%-weighted gtrace_v2/{charlie,merced,yankee} (active-page bidirectional +/-1,+/-2,+/-3,+6 Markov deltas + 4x AT & 2x PHTs) and Graph/GAP/bc + GMS/triangle_count (active-page dense intra-4KB cluster continuation targeting 71k & 42k LLC impact); (2) 1C LimitBW is strictly protected and net-positive via upstream L1D/L2C prefetch deduplication, the per-core cross-page scatter gate (suppressing yankee_0019's 99.19% cross-page waste), and strict bw<=8 capping + independent PVT accuracy gating on the new delta/cluster engine; (3) 4C MC HarmonicSpeedup improves substantially by eliminating cross-core AT thrashing (<=4/8 way cap), core-salting PHT_EXACT/PHT_REL, privatizing per-core PHT_OFF, and isolating per-core PVT accuracy counters; (4) periodic PHT & Markov aging prevents long-horizon 5M+20M..200M phase staleness."
+    },
+    {
+      "detailed_cpp_spec": "Add a compact, orthogonal, BW-safe virtual-address IP-indexed multi-page & alternating-2-stride boundary-crossing prefetcher in `tasks/dpc4/agent_l1d/specialists/l1d_vpage_ip_bridge.hpp` (`L1dVPageIpBridge`, exact `1,167 B <= 1,344 B` inside L1D's `1,955 B` free budget, leaving `788 B` free standalone and `458 B` free even when composed with Proposal 1's `330 B` `L1dBwAccGuard` under L1D's official `32,768 B` cap \u2014 zero shrinkage of Berti's Record Pages Table!).\n\n### Why This Unlocks Untouched Coverage Across All 3 Levels\nL2C and LLC are physically restricted to `(pf_cl >> 6) == page`; vanilla Berti is restricted to `|b| < 64` cache lines; and `L1dXPageStream` strictly drops `|page_delta| > 3` and `|line_delta| > 31` AND resets on alternating multi-page cycles (`vpage_deltas = {1: 1693, 5: 1669}` in `mb_05`!). `L1dVPageIpBridge` exploits L1D's unique `intern_->virtual_prefetch == true` invariant to bridge arbitrary `\u00b14,095` cache-line (`\u00b1256 KB`) virtual strides and `A -> B -> A -> B` alternating multi-page cycles, routing deep/wide strides directly into L2C (`fill_l1 = false`) to cross L2C's 4 KB physical page wall without polluting L1D!\n\n### Exact Bit-Level Hardware Storage Accounting (`STORAGE_BITS = 9,336`, `STORAGE_BYTES = 1,167 B`)\nNamespace `agent_l1d_ns`, fixed `std::array` tables, O(1) hot path, zero heap/static mutable state:\n1. **Table 1 \u2014 IP-Indexed Virtual Multi-Page & Alternating-2-Stride Table (`16 sets x 4 ways = 64 entries`, `5,184 bits = 648 B`)**:\n   - Exact bit-width per `IpStrideEntry` = `81 bits`:\n     - `valid` (1 b), `lru` (2 b), `ip_tag` (16 b: folded hash of `ip`), `last_vpage_low` (16 b: low 16 bits of virtual page `line_addr >> 6`, enabling exact signed page deltas up to `\u00b132,767` pages!), `last_offset` (6 b: `line_addr & 63`), `stride_a` (13 b signed: `-4096..+4095` cache lines = `\u00b1256 KB`), `stride_b` (13 b signed: secondary alternating stride), `conf_a` (3 b: `0..7`), `alt_conf` (2 b: `0..3`), `expect_b` (1 b: current phase in `A->B->A->B`), `useful` (4 b: `0..15`), `issued` (4 b: `0..15`).\n   - `static_assert(kIpEntryBits == 81);`\n2. **Table 2 \u2014 128-Entry Closed-Loop Virtual Bridge Verification & Dedup Filter (`32 sets x 4 ways = 128 entries`, `4,096 bits = 512 B`)**:\n   - Exact bit-width per `BridgeFilterEntry` = `32 bits`: `valid(1) + hit(1) + fill_l1(1) + lru(2) + line_tag(21) + ip_entry_idx(6) = 32 bits`.\n   - 2x larger than `L1dXPageStream`'s 64-entry filter to eliminate premature-eviction false-unused penalties over multi-stream & long-horizon `5M+20M..200M` workloads.\n3. **Global Epoch, BW EMA & Aging Registers (`56 bits`)**:\n   - `bw_ema(8) + glob_useful(10) + glob_unused(10) + acc_level(2) + epoch_evicts(8) + access_div(4) + decay_ctr(14) = 56 bits`.\n   - `static_assert(STORAGE_BITS == 9336 && STORAGE_BYTES == 1167);`\n   - In `agent_l1d.h`: add `L1dVPageIpBridge::STORAGE_BYTES` to `EXTRA_SPECIALISTS_BYTES` so `static_assert(HW_STORAGE_BYTES <= DPC4_L1D_BUDGET_BYTES)` verifies `31,980 B <= 32,768 B` at compile time!\n\n### Exact O(1) Learning, Alternating-Cycle State Machine & Smart-Fill Emission\n- **1. `uint8_t on_demand_observe(uint64_t addr, uint64_t ip, uint8_t dram_bw)`** (called on `!is_prefetch`):\n  - Update 4.4 `bw_ema_` every 16 demands.\n  - **Long-horizon aging**: every 4,096 demands (`(decay_ctr_ & 4095u) == 0u`), decay 1 of 16 Table-1 sets (full sweep every 65,536 demands): if `conf_a > 1`, `--conf_a`; if `alt_conf > 1`, `--alt_conf`; if `issued >= 12u`, `useful >>= 1; issued >>= 1`.\n  - Check Table 2 (`BridgeFilter`) for `line_addr`: if hit and `!f.hit`, set `f.hit = 1`, increment `glob_useful_` (clamped 1023), and credit `entries_[f.ip_entry_idx].useful` (halving `useful, issued` when either reaches 15).\n  - If `ip == 0u`: return `kInvalidIdx` (`0xFFu`).\n  - Lookup `ip` in Table 1 (`set = hash(ip) & 15u`, `tag = (hash(ip) >> 4) & 0xFFFFu`). On miss, evict LRU way, initialize `last_vpage_low`, `last_offset`, `conf_a = 0`, `alt_conf = 0`, `useful = 4`, `issued = 4`, return `entry_idx`.\n  - On hit, compute exact signed virtual cache-line delta:\n    - `int32_t page_d = signed16_delta(page_addr, e.last_vpage_low);`\n    - If `std::abs(page_d) > 63`: decay `e.conf_a >>= 1; e.alt_conf = 0;`, update `last_vpage_low/last_offset`, return `entry_idx`.\n    - `int32_t delta_cl = page_d * 64 + static_cast<int32_t>(offset) - static_cast<int32_t>(e.last_offset);`\n    - If `delta_cl == 0`: return `entry_idx`.\n    - If `std::abs(delta_cl) > 4095`: decay `e.conf_a >>= 1; e.alt_conf = 0;`, update `last_vpage_low/last_offset`, return `entry_idx`.\n    - **Alternating 2-Stride (`A->B->A->B`) & Single-Stride (`A->A`) Update**:\n      - If `e.alt_conf == 0 && delta_cl == e.stride_a && e.stride_a != 0`: `if (e.conf_a < 7u) ++e.conf_a; e.stride_b = 0; e.expect_b = 0;`\n      - Else if `e.expect_b != 0u && e.stride_b != 0 && delta_cl == e.stride_b`: `if (e.alt_conf < 3u) ++e.alt_conf; e.expect_b = 0u;` (confirmed `B` in cycle!)\n      - Else if `e.expect_b == 0u && e.alt_conf > 0u && delta_cl == e.stride_a`: `if (e.alt_conf < 3u) ++e.alt_conf; e.expect_b = 1u;` (confirmed `A` in cycle!)\n      - Else if `e.stride_a != 0 && e.stride_b == 0 && delta_cl != e.stride_a`: `e.stride_b = static_cast<int16_t>(delta_cl); e.expect_b = 0u;` (arm candidate `B`, wait for `A` to return!)\n      - Else if `e.stride_a != 0 && e.stride_b != 0 && delta_cl == e.stride_a`: `e.alt_conf = 1u; e.expect_b = 1u;` (`A->B->A` detected!)\n      - Else: `e.alt_conf = 0u; e.expect_b = 0u; if (e.conf_a > 0u) --e.conf_a; if (e.conf_a == 0u) { e.stride_a = static_cast<int16_t>(delta_cl); e.stride_b = 0; }`\n    - Update `e.last_vpage_low = page_addr & 0xFFFFu; e.last_offset = offset & 0x3Fu;`.\n- **2. `emit_bridge_prefetches(addr, entry_idx, dram_bw, intern, xpage_stream, pq_occupancy, pq_size)`** (runs AFTER Berti and `xpage_stream_.emit_xpage_prefetches`):\n  - Require `intern->virtual_prefetch && pq_occupancy < pq_size && entry_idx < 64u`.\n  - Per-IP pollution stop: if `e.issued >= 8u && static_cast<uint32_t>(e.useful) * 4u < e.issued` -> return!\n  - `const uint8_t bw = std::max<uint8_t>(dram_bw, bw_ema_ >> 4);`\n  - **Strict DRAM-BW Safety Gate (ZERO LimitBW / 4C Saturation)**:\n    - If `bw >= 12u || acc_level_ == 0u`: **HARD HALT (`return`)!**\n    - `const bool ip_hi = (static_cast<uint32_t>(e.useful) * 4u >= static_cast<uint32_t>(e.issued) * 3u);` (`>= 75%`)\n    - `const bool ip_mid = (static_cast<uint32_t>(e.useful) * 2u >= static_cast<uint32_t>(e.issued));` (`>= 50%`)\n    - `bw <= 6u`: `max_deg = (ip_hi && acc_level_ == 2u) ? 3 : (ip_mid ? 2 : 1); allow_l1 = ip_mid;`\n    - `bw 7..9`: `max_deg = (ip_hi && acc_level_ == 2u) ? 2 : 1; allow_l1 = (ip_hi && bw <= 8u);`\n    - `bw 10..11`: `max_deg = (ip_hi && acc_level_ == 2u && (e.conf_a >= 5u || e.alt_conf >= 3u)) ? 1 : 0; allow_l1 = false;` (L2-only fill!).\n  - **Path A \u2014 Alternating 2-Stride Multi-Page Chain (`e.alt_conf >= 2u && e.stride_a != 0 && e.stride_b != 0`)**:\n    - Chain `step = 1..max_deg` alternating `e.stride_b` and `e.stride_a` starting from `e.expect_b`; verify each address via `L1dXPageStream::is_safe_vaddr(cur_line, step_d, next_line)`.\n    - Emit ONLY if `(next_line >> 6) != page_addr` (strictly cross-4KB-page!), `!xpage_stream.filter_contains(next_line)`, and `!filter_contains(next_line)`.\n    - Smart fill level: `fill_l1 = allow_l1 && (step == 1) && (std::abs(step_d) <= 512)` (deeper steps & huge strides use `fill_l1 = false` to fill L2C cleanly!).\n  - **Path B \u2014 Single-Stride Multi-Page & Large-Stride Stream (`e.conf_a >= 3u && e.stride_a != 0`)**:\n    - Trigger when `std::abs(e.stride_a) >= 16` (all large/multi-page strides `1 KB..256 KB` missed by Berti & `L1dXPageStream`!) OR (`std::abs(e.stride_a) < 16` and within 12 lines of the crossing 4 KB page edge).\n    - Loop `k = 1..max_deg` with `delta = int64_t(k) * e.stride_a`; check `is_safe_vaddr`, `(pf_line >> 6) != page_addr`, `!xpage_stream.filter_contains(pf_line)`, `!filter_contains(pf_line)`.\n    - Smart fill level: `fill_l1 = allow_l1 && (k == 1) && (std::abs(e.stride_a) <= 512) && (e.conf_a >= 4u)`.\n  - On successful `intern->prefetch_line(champsim::address{pf_line << LOG2_BLOCK_SIZE}, fill_l1, 0)`: `++pq_occupancy`, insert into Table 2 (on victim eviction with `hit == 0`, increment `glob_unused_`; recompute `acc_level_` every 128 evictions with halving!), and increment `e.issued` (halving at 15).\n- **3. Dedup hook**: expose `filter_contains_pending_l1(uint64_t pf_line)` and check it alongside `xpage_stream_.filter_contains_pending_l1(pf_line_addr)` in `agent_l1d.cc`'s Berti loops so Berti never redundantly re-fetches lines already bridged into L1D!",
+      "max_kb_budget": 1.35,
+      "slug": "l1d_vpage_ip_bridge",
+      "specialist_filename": "tasks/dpc4/agent_l1d/specialists/l1d_vpage_ip_bridge.hpp",
+      "target_mechanism": "L1D IP-indexed virtual multi-page stride (+/-256 KB) & alternating 2-stride (A->B->A->B) boundary-crossing prefetcher with L1/L2 smart fill routing, 128-entry closed-loop verification filter, and strict BW<=11 gating",
+      "title": "L1D Virtual IP-Indexed Multi-Page & Alternating-2-Stride Boundary Bridge",
+      "why_helps_3track_and_long_horizon": "Directly attacks mb_03, mb_04, mb_05, and mb_07 by unlocking cross-4KB-page virtual patterns that NO existing L1D, L2C, or LLC prefetcher can capture (L2C/LLC are trapped inside 4KB physical pages; Berti requires |b|<64; L1dXPageStream drops |page_delta|>3 and resets on alternating strides): (1) 1C FullBW gains substantially on 59%-weighted gtrace_v2 (directly capturing charlie_0012's alternating vpage_deltas {1: 1693, 5: 1669} and merced's 62.4% cross-page misses), ai-ml (vit, llama2_7b 2D tensor/column virtual strides), and SPEC17 (roms_s multi-KB stencil strides); (2) 1C LimitBW and 4C MC HarmonicSpeedup stay strictly protected via L2-only fill routing (fill_l1=false) for wide/deep steps, per-IP accuracy gating, and an unconditional hard halt at bw>=12 (zero DRAM saturation); (3) 128-entry verification filter + 65K-demand periodic aging eliminates false-unused decay across 5M+20M..200M horizons. Composes cleanly with Proposals 1 & 2 (zero L2C/LLC edits and 32,310 B <= 32,768 B in L1D even alongside Proposal 1)."
+    }
+  ]
+}

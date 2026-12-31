@@ -1,0 +1,128 @@
+{
+  "cluster_id": "mb_13",
+  "category": "mc4c_contention_slowdown",
+  "distinct_families": 7,
+  "total_impact": 800000.0,
+  "events": [
+    {
+      "example_id": "MC_Google_0::cpu1::gtrace_v2_merced_merced_0017",
+      "family": "4C/MC_Google_0/gtrace_v2/merced",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Google_0 (Mix HS +4.33%) core1 (gtrace_v2_merced_merced_0017): IPC 1.054->1.059 (+0.46%), alone_norm 0.945->0.949",
+      "current_behavior": "Core1 L1D={'issued': 33368, 'useful': 3414, 'useless': 3307, 'acc': 0.508, 'mpki': 5.92} (Base {'issued': 35692, 'useful': 3925, 'useless': 3940, 'acc': 0.499, 'mpki': 6.13}) | L2C={'issued': 10281, 'useful': 1156, 'useless': 234, 'acc': 0.832, 'mpki': 3.04} (Base {'issued': 23741, 'useful': 1703, 'useless': 1224, 'acc': 0.582, 'mpki': 2.97}) | SharedLLC_PF(iss=2832,use=726,usl=242) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.386057916326109, 'RQ ROW_BUFFER_HIT': 8060, 'RQ ROW_BUFFER_MISS': 160290, 'WQ ROW_BUFFER_HIT': 387, 'WQ ROW_BUFFER_MISS': 787}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.689698418144603, 'RQ ROW_BUFFER_HIT': 6311, 'RQ ROW_BUFFER_MISS': 168330, 'WQ ROW_BUFFER_HIT': 668, 'WQ ROW_BUFFER_MISS': 2341}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Google_0",
+        "core": 1,
+        "mix_hs_pct": "+4.33%",
+        "core_ipc_pct": "+0.46%"
+      }
+    },
+    {
+      "example_id": "MC_Google_0::cpu2::gtrace_v2_yankee_yankee_0019",
+      "family": "4C/MC_Google_0/gtrace_v2/yankee",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Google_0 (Mix HS +4.33%) core2 (gtrace_v2_yankee_yankee_0019): IPC 0.468->0.501 (+6.95%), alone_norm 0.831->0.889",
+      "current_behavior": "Core2 L1D={'issued': 28819, 'useful': 7212, 'useless': 6935, 'acc': 0.51, 'mpki': 8.36} (Base {'issued': 28532, 'useful': 7154, 'useless': 7787, 'acc': 0.479, 'mpki': 8.49}) | L2C={'issued': 24647, 'useful': 3101, 'useless': 3473, 'acc': 0.472, 'mpki': 9.63} (Base {'issued': 44824, 'useful': 5268, 'useless': 7736, 'acc': 0.405, 'mpki': 9.67}) | SharedLLC_PF(iss=2832,use=726,usl=242) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.386057916326109, 'RQ ROW_BUFFER_HIT': 8060, 'RQ ROW_BUFFER_MISS': 160290, 'WQ ROW_BUFFER_HIT': 387, 'WQ ROW_BUFFER_MISS': 787}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.689698418144603, 'RQ ROW_BUFFER_HIT': 6311, 'RQ ROW_BUFFER_MISS': 168330, 'WQ ROW_BUFFER_HIT': 668, 'WQ ROW_BUFFER_MISS': 2341}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Google_0",
+        "core": 2,
+        "mix_hs_pct": "+4.33%",
+        "core_ipc_pct": "+6.95%"
+      }
+    },
+    {
+      "example_id": "MC_Google_0::cpu3::gtrace_v2_charlie_charlie_0012",
+      "family": "4C/MC_Google_0/gtrace_v2/charlie",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Google_0 (Mix HS +4.33%) core3 (gtrace_v2_charlie_charlie_0012): IPC 0.688->0.738 (+7.20%), alone_norm 0.921->0.987",
+      "current_behavior": "Core3 L1D={'issued': 42270, 'useful': 22463, 'useless': 6553, 'acc': 0.774, 'mpki': 10.18} (Base {'issued': 42021, 'useful': 22894, 'useless': 6474, 'acc': 0.78, 'mpki': 10.61}) | L2C={'issued': 46395, 'useful': 21977, 'useless': 4832, 'acc': 0.82, 'mpki': 5.19} (Base {'issued': 117142, 'useful': 20129, 'useless': 9976, 'acc': 0.669, 'mpki': 5.8}) | SharedLLC_PF(iss=2832,use=726,usl=242) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.386057916326109, 'RQ ROW_BUFFER_HIT': 8060, 'RQ ROW_BUFFER_MISS': 160290, 'WQ ROW_BUFFER_HIT': 387, 'WQ ROW_BUFFER_MISS': 787}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 6.689698418144603, 'RQ ROW_BUFFER_HIT': 6311, 'RQ ROW_BUFFER_MISS': 168330, 'WQ ROW_BUFFER_HIT': 668, 'WQ ROW_BUFFER_MISS': 2341}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Google_0",
+        "core": 3,
+        "mix_hs_pct": "+4.33%",
+        "core_ipc_pct": "+7.20%"
+      }
+    },
+    {
+      "example_id": "MC_Graph_0::cpu0::Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2",
+      "family": "4C/MC_Graph_0/Graph/GMS/triangle_count",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Graph_0 (Mix HS +5.07%) core0 (Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2): IPC 0.427->0.446 (+4.52%), alone_norm 0.429->0.448",
+      "current_behavior": "Core0 L1D={'issued': 29524, 'useful': 19473, 'useless': 7032, 'acc': 0.735, 'mpki': 11.06} (Base {'issued': 28358, 'useful': 18791, 'useless': 6835, 'acc': 0.733, 'mpki': 11.85}) | L2C={'issued': 49172, 'useful': 17864, 'useless': 10502, 'acc': 0.63, 'mpki': 3.52} (Base {'issued': 103855, 'useful': 15158, 'useless': 16471, 'acc': 0.479, 'mpki': 3.46}) | SharedLLC_PF(iss=4045,use=1629,usl=991) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 12.100029466211703, 'RQ ROW_BUFFER_HIT': 27116, 'RQ ROW_BUFFER_MISS': 369963, 'WQ ROW_BUFFER_HIT': 11273, 'WQ ROW_BUFFER_MISS': 189929}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 11.669542398893284, 'RQ ROW_BUFFER_HIT': 30711, 'RQ ROW_BUFFER_MISS': 420125, 'WQ ROW_BUFFER_HIT': 10083, 'WQ ROW_BUFFER_MISS': 192978}}] | L1D_res:l1d_total_misses=33203 cross_page_misses=12961 page_edge_misses(off<=3|>=60)=5129 ; L2C_res:PC=0x0 misses=11108 (27.92% of L2 accesses) acc=26757 useful_pf=15230 cross_page=21.6% avg_bw=4.9 avg_gap=458.5",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Graph_0",
+        "core": 0,
+        "mix_hs_pct": "+5.07%",
+        "core_ipc_pct": "+4.52%"
+      }
+    },
+    {
+      "example_id": "MC_Graph_0::cpu1::Graph_GAP_sssp_5",
+      "family": "4C/MC_Graph_0/Graph/GAP/sssp",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Graph_0 (Mix HS +5.07%) core1 (Graph_GAP_sssp_5): IPC 0.436->0.462 (+6.03%), alone_norm 0.314->0.333",
+      "current_behavior": "Core1 L1D={'issued': 115461, 'useful': 22681, 'useless': 56914, 'acc': 0.285, 'mpki': 47.95} (Base {'issued': 130583, 'useful': 24020, 'useless': 66238, 'acc': 0.266, 'mpki': 48.01}) | L2C={'issued': 91285, 'useful': 15224, 'useless': 4423, 'acc': 0.775, 'mpki': 25.9} (Base {'issued': 380187, 'useful': 46293, 'useless': 97771, 'acc': 0.321, 'mpki': 27.93}) | SharedLLC_PF(iss=4045,use=1629,usl=991) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 12.100029466211703, 'RQ ROW_BUFFER_HIT': 27116, 'RQ ROW_BUFFER_MISS': 369963, 'WQ ROW_BUFFER_HIT': 11273, 'WQ ROW_BUFFER_MISS': 189929}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 11.669542398893284, 'RQ ROW_BUFFER_HIT': 30711, 'RQ ROW_BUFFER_MISS': 420125, 'WQ ROW_BUFFER_HIT': 10083, 'WQ ROW_BUFFER_MISS': 192978}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Graph_0",
+        "core": 1,
+        "mix_hs_pct": "+5.07%",
+        "core_ipc_pct": "+6.03%"
+      }
+    },
+    {
+      "example_id": "MC_Graph_0::cpu2::Graph_GAP_bc_12",
+      "family": "4C/MC_Graph_0/Graph/GAP/bc",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Graph_0 (Mix HS +5.07%) core2 (Graph_GAP_bc_12): IPC 0.251->0.260 (+3.79%), alone_norm 0.516->0.536",
+      "current_behavior": "Core2 L1D={'issued': 83162, 'useful': 11262, 'useless': 66686, 'acc': 0.144, 'mpki': 43.54} (Base {'issued': 96768, 'useful': 12753, 'useless': 77689, 'acc': 0.141, 'mpki': 43.07}) | L2C={'issued': 121579, 'useful': 5394, 'useless': 4402, 'acc': 0.551, 'mpki': 70.31} (Base {'issued': 342946, 'useful': 35568, 'useless': 163500, 'acc': 0.179, 'mpki': 70.1}) | SharedLLC_PF(iss=4045,use=1629,usl=991) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 12.100029466211703, 'RQ ROW_BUFFER_HIT': 27116, 'RQ ROW_BUFFER_MISS': 369963, 'WQ ROW_BUFFER_HIT': 11273, 'WQ ROW_BUFFER_MISS': 189929}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 11.669542398893284, 'RQ ROW_BUFFER_HIT': 30711, 'RQ ROW_BUFFER_MISS': 420125, 'WQ ROW_BUFFER_HIT': 10083, 'WQ ROW_BUFFER_MISS': 192978}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Graph_0",
+        "core": 2,
+        "mix_hs_pct": "+5.07%",
+        "core_ipc_pct": "+3.79%"
+      }
+    },
+    {
+      "example_id": "MC_Graph_0::cpu3::Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2",
+      "family": "4C/MC_Graph_0/Graph/GMS/triangle_count",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_Graph_0 (Mix HS +5.07%) core3 (Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2): IPC 0.426->0.449 (+5.39%), alone_norm 0.429->0.452",
+      "current_behavior": "Core3 L1D={'issued': 29572, 'useful': 19576, 'useless': 7004, 'acc': 0.736, 'mpki': 11.07} (Base {'issued': 28586, 'useful': 18869, 'useless': 6785, 'acc': 0.736, 'mpki': 11.92}) | L2C={'issued': 50876, 'useful': 17881, 'useless': 10416, 'acc': 0.632, 'mpki': 3.52} (Base {'issued': 103652, 'useful': 15101, 'useless': 16503, 'acc': 0.478, 'mpki': 3.46}) | SharedLLC_PF(iss=4045,use=1629,usl=991) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 12.100029466211703, 'RQ ROW_BUFFER_HIT': 27116, 'RQ ROW_BUFFER_MISS': 369963, 'WQ ROW_BUFFER_HIT': 11273, 'WQ ROW_BUFFER_MISS': 189929}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 11.669542398893284, 'RQ ROW_BUFFER_HIT': 30711, 'RQ ROW_BUFFER_MISS': 420125, 'WQ ROW_BUFFER_HIT': 10083, 'WQ ROW_BUFFER_MISS': 192978}}] | ",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_Graph_0",
+        "core": 3,
+        "mix_hs_pct": "+5.07%",
+        "core_ipc_pct": "+5.39%"
+      }
+    },
+    {
+      "example_id": "MC_SPEC17_0::cpu0::SPEC17_605_mcf_s_665B",
+      "family": "4C/MC_SPEC17_0/SPEC17/605.mcf_s",
+      "category": "mc4c_contention_slowdown",
+      "impact_score": 100000.0,
+      "summary": "4C MC_SPEC17_0 (Mix HS +5.26%) core0 (SPEC17_605_mcf_s_665B): IPC 0.410->0.430 (+4.68%), alone_norm 0.777->0.814",
+      "current_behavior": "Core0 L1D={'issued': 71343, 'useful': 31519, 'useless': 15689, 'acc': 0.668, 'mpki': 27.83} (Base {'issued': 72041, 'useful': 31085, 'useless': 17229, 'acc': 0.643, 'mpki': 28.2}) | L2C={'issued': 58819, 'useful': 24532, 'useless': 5053, 'acc': 0.829, 'mpki': 4.33} (Base {'issued': 179956, 'useful': 25360, 'useless': 17460, 'acc': 0.592, 'mpki': 5.51}) | SharedLLC_PF(iss=2185,use=111,usl=302) | DRAM_cand=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 4.368547724045145, 'RQ ROW_BUFFER_HIT': 1096, 'RQ ROW_BUFFER_MISS': 422831, 'WQ ROW_BUFFER_HIT': 39, 'WQ ROW_BUFFER_MISS': 5067}}] vs DRAM_base=[{'ch0': {'AVG DBUS CONGESTED CYCLE': 4.416376145483522, 'RQ ROW_BUFFER_HIT': 1567, 'RQ ROW_BUFFER_MISS': 428281, 'WQ ROW_BUFFER_HIT': 92, 'WQ ROW_BUFFER_MISS': 5108}}] | L1D_res:l1d_total_misses=86274 cross_page_misses=75762 page_edge_misses(off<=3|>=60)=11754 ; L2C_res:PC=0x4049de misses=10369 (8.12% of L2 accesses) acc=22268 useful_pf=316 cross_page=99.2% avg_bw=6.6 avg_gap=294.2",
+      "oracle_signal": "Coordinate L1D/L2C/LLC DRAM-BW throttling & 4C fairness: prevent L1D cross-page high_acc BW bypass from saturating shared DRAM while L2C/LLC starve under bw>=11!",
+      "features": {
+        "mix": "MC_SPEC17_0",
+        "core": 0,
+        "mix_hs_pct": "+5.26%",
+        "core_ipc_pct": "+4.68%"
+      }
+    }
+  ]
+}

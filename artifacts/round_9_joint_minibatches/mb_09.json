@@ -1,0 +1,120 @@
+{
+  "cluster_id": "mb_09",
+  "category": "joint_llc_residual",
+  "distinct_families": 6,
+  "total_impact": 209651.0,
+  "events": [
+    {
+      "example_id": "Graph_GAP_bc_12",
+      "family": "Graph/GAP/bc",
+      "category": "joint_llc_residual",
+      "impact_score": 71166.0,
+      "summary": "[1000K+4000K LLC F=+8.49% L=+21.93%] llc_intra_4KB_misses=71166 total_llc_misses=73501 zero_pc_share=0% avg_lines_per_page=26.7745/64 bw_quartiles=[53143,20358,0,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={1:2993,2:2732,3:2394,4:2317,5:2248,6:2121,7:1977,9:1841}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "1000K+4000K",
+        "suite": "Graph"
+      }
+    },
+    {
+      "example_id": "Graph_GAP_bc_12",
+      "family": "Graph/GAP/bc",
+      "category": "joint_llc_residual",
+      "impact_score": 42808.0,
+      "summary": "[1000K+4000K LLC F=+8.49% L=+21.93%] PC=0x55fd7d4edeca llc_misses=42808 cross_page=43.9824% avg_dram_bw=2.80613",
+      "current_behavior": "same_page_deltas={1:1621,2:1470,3:1293,4:1264,5:1208,6:1118}",
+      "oracle_signal": "bw_gated_llc_spatial_or_next_line_prefetch",
+      "features": {
+        "level": "llc",
+        "horizon": "1000K+4000K",
+        "suite": "Graph"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_yankee_yankee_0019",
+      "family": "gtrace_v2/yankee",
+      "category": "joint_llc_residual",
+      "impact_score": 25878.0,
+      "summary": "[5000K+20000K LLC F=+0.81% L=+0.96%] llc_intra_4KB_misses=25878 total_llc_misses=44980 zero_pc_share=0% avg_lines_per_page=2.18924/64 bw_quartiles=[44708,272,0,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={1:3901,-1:3353,2:1424,-2:1130,3:1006,4:681,-3:673,5:546}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "5000K+20000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_merced_merced_0017",
+      "family": "gtrace_v2/merced",
+      "category": "joint_llc_residual",
+      "impact_score": 23975.0,
+      "summary": "[5000K+20000K LLC F=+1.44% L=+2.17%] llc_intra_4KB_misses=23975 total_llc_misses=39484 zero_pc_share=0% avg_lines_per_page=2.44039/64 bw_quartiles=[39038,446,0,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={1:3559,-1:2631,2:1503,3:1031,-2:875,4:757,5:720,6:622}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "5000K+20000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2",
+      "family": "Graph/GMS/triangle_count",
+      "category": "joint_llc_residual",
+      "impact_score": 14320.0,
+      "summary": "[5000K+20000K LLC F=+3.36% L=+0.86%] llc_intra_4KB_misses=14320 total_llc_misses=28822 zero_pc_share=0% avg_lines_per_page=1.97068/64 bw_quartiles=[28822,0,0,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={-1:2722,-14:1815,-7:1746,-4:788,-3:611,-15:512,-2:394,1:378}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "5000K+20000K",
+        "suite": "Graph"
+      }
+    },
+    {
+      "example_id": "gtrace_v2_charlie_charlie_0009",
+      "family": "gtrace_v2/charlie",
+      "category": "joint_llc_residual",
+      "impact_score": 11619.0,
+      "summary": "[5000K+20000K LLC F=+2.02% L=+1.64%] llc_intra_4KB_misses=11619 total_llc_misses=17544 zero_pc_share=0% avg_lines_per_page=2.99551/64 bw_quartiles=[15413,1942,189,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={1:5217,-1:1311,2:590,-2:360,3:279,-3:186,4:160,7:153}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "5000K+20000K",
+        "suite": "gtrace_v2"
+      }
+    },
+    {
+      "example_id": "SPEC17_605_mcf_s_665B",
+      "family": "SPEC17/605.mcf_s",
+      "category": "joint_llc_residual",
+      "impact_score": 10284.0,
+      "summary": "[1000K+4000K LLC F=+5.03% L=+7.50%] llc_intra_4KB_misses=10284 total_llc_misses=11425 zero_pc_share=0% avg_lines_per_page=9.41498/64 bw_quartiles=[11416,9,0,0]",
+      "current_behavior": "top_same_page_llc_miss_deltas={-2:379,-1:311,1:217,-3:216,2:208,-8:185,-5:183,5:180}",
+      "oracle_signal": "llc_spatial_or_region_prefetch_within_4kb_page",
+      "features": {
+        "level": "llc",
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17"
+      }
+    },
+    {
+      "example_id": "Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2",
+      "family": "Graph/GMS/triangle_count",
+      "category": "joint_llc_residual",
+      "impact_score": 9601.0,
+      "summary": "[5000K+20000K LLC F=+3.36% L=+0.86%] PC=0x564ff457d8b4 llc_misses=9601 cross_page=99.8854% avg_dram_bw=0.384022",
+      "current_behavior": "same_page_deltas={-10:4,-9:2,30:1,-19:1,-3:1,-18:1}",
+      "oracle_signal": "bw_gated_llc_spatial_or_next_line_prefetch",
+      "features": {
+        "level": "llc",
+        "horizon": "5000K+20000K",
+        "suite": "Graph"
+      }
+    }
+  ]
+}

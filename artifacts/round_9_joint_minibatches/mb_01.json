@@ -1,0 +1,128 @@
+{
+  "cluster_id": "mb_01",
+  "category": "joint_1c_cross_level_profile",
+  "distinct_families": 8,
+  "total_impact": 400000.0,
+  "events": [
+    {
+      "example_id": "SPEC17_605_mcf_s_665B",
+      "family": "SPEC17/605.mcf_s",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 0.509->0.534 (+5.03%) | LimitBW 0.433->0.466 (+7.50%)",
+      "current_behavior": "FullBW L1D={'issued': 92758, 'useful': 41900, 'useless': 20507, 'acc': 0.671, 'mpki': 27.44} (vs Pythia {'issued': 97582, 'useful': 41363, 'useless': 23472, 'acc': 0.638, 'mpki': 27.95}), L2C={'issued': 74160, 'useful': 32543, 'useless': 4108, 'acc': 0.888, 'mpki': 4.22} (vs Pythia {'issued': 253176, 'useful': 34293, 'useless': 22491, 'acc': 0.604, 'mpki': 5.27}), LLC={'issued': 193, 'useful': 68, 'useless': 63, 'acc': 0.519, 'mpki': 2.86} | LimitBW L1D={'issued': 92109, 'useful': 41738, 'useless': 20592, 'acc': 0.67, 'mpki': 27.57} (vs Pythia {'issued': 97573, 'useful': 41247, 'useless': 23498, 'acc': 0.637, 'mpki': 28.13}), L2C={'issued': 72500, 'useful': 31510, 'useless': 4828, 'acc': 0.867, 'mpki': 4.2} (vs Pythia {'issued': 240449, 'useful': 33870, 'useless': 22523, 'acc': 0.601, 'mpki': 5.34}), LLC={'issued': 37, 'useful': 11, 'useless': 31, 'acc': 0.262, 'mpki': 2.84}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17",
+        "full_pct": "+5.03%",
+        "lim_pct": "+7.50%"
+      }
+    },
+    {
+      "example_id": "SPEC17_654_roms_s_1390B",
+      "family": "SPEC17/654.roms_s",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 1.751->2.010 (+14.75%) | LimitBW 0.738->0.745 (+0.96%)",
+      "current_behavior": "FullBW L1D={'issued': 91753, 'useful': 89031, 'useless': 848, 'acc': 0.991, 'mpki': 3.68} (vs Pythia {'issued': 90583, 'useful': 88325, 'useless': 977, 'acc': 0.989, 'mpki': 5.43}), L2C={'issued': 95063, 'useful': 81022, 'useless': 8573, 'acc': 0.904, 'mpki': 4.26} (vs Pythia {'issued': 456128, 'useful': 78459, 'useless': 9611, 'acc': 0.891, 'mpki': 4.41}), LLC={'issued': 839, 'useful': 8, 'useless': 40, 'acc': 0.167, 'mpki': 4.19} | LimitBW L1D={'issued': 88707, 'useful': 84775, 'useless': 1295, 'acc': 0.985, 'mpki': 14.18} (vs Pythia {'issued': 90007, 'useful': 85165, 'useless': 1634, 'acc': 0.981, 'mpki': 12.53}), L2C={'issued': 89912, 'useful': 57787, 'useless': 22486, 'acc': 0.72, 'mpki': 4.79} (vs Pythia {'issued': 365983, 'useful': 54830, 'useless': 25750, 'acc': 0.68, 'mpki': 4.67}), LLC={'issued': 3, 'useful': 0, 'useless': 59, 'acc': 0.0, 'mpki': 4.67}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17",
+        "full_pct": "+14.75%",
+        "lim_pct": "+0.96%"
+      }
+    },
+    {
+      "example_id": "SPEC17_644_nab_s_5853B",
+      "family": "SPEC17/644.nab_s",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 1.459->1.459 (+0.02%) | LimitBW 1.457->1.458 (+0.09%)",
+      "current_behavior": "FullBW L1D={'issued': 24634, 'useful': 14874, 'useless': 1319, 'acc': 0.919, 'mpki': 0.86} (vs Pythia {'issued': 27052, 'useful': 14726, 'useless': 1347, 'acc': 0.916, 'mpki': 0.84}), L2C={'issued': 1577, 'useful': 1115, 'useless': 0, 'acc': 1.0, 'mpki': 0.01} (vs Pythia {'issued': 100044, 'useful': 1016, 'useless': 0, 'acc': 1.0, 'mpki': 0.01}), LLC={'issued': 30, 'useful': 14, 'useless': 0, 'acc': 1.0, 'mpki': 0.01} | LimitBW L1D={'issued': 24525, 'useful': 14850, 'useless': 1310, 'acc': 0.919, 'mpki': 0.87} (vs Pythia {'issued': 25202, 'useful': 14796, 'useless': 1097, 'acc': 0.931, 'mpki': 0.79}), L2C={'issued': 1624, 'useful': 1157, 'useless': 0, 'acc': 1.0, 'mpki': 0.01} (vs Pythia {'issued': 98195, 'useful': 1000, 'useless': 0, 'acc': 1.0, 'mpki': 0.01}), LLC={'issued': 12, 'useful': 11, 'useless': 0, 'acc': 1.0, 'mpki': 0.01}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "SPEC17",
+        "full_pct": "+0.02%",
+        "lim_pct": "+0.09%"
+      }
+    },
+    {
+      "example_id": "Graph_GMS_gms_triangle_count_soc_pokec_r_4596f2",
+      "family": "Graph/GMS/triangle_count",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[5000K+20000K] FullBW 1.030->1.065 (+3.36%) | LimitBW 0.918->0.926 (+0.86%)",
+      "current_behavior": "FullBW L1D={'issued': 88327, 'useful': 58197, 'useless': 21048, 'acc': 0.734, 'mpki': 4.13} (vs Pythia {'issued': 89000, 'useful': 58817, 'useless': 21297, 'acc': 0.734, 'mpki': 4.33}), L2C={'issued': 145092, 'useful': 55393, 'useless': 41068, 'acc': 0.574, 'mpki': 1.6} (vs Pythia {'issued': 319487, 'useful': 54832, 'useless': 71925, 'acc': 0.433, 'mpki': 1.63}), LLC={'issued': 2008, 'useful': 843, 'useless': 547, 'acc': 0.606, 'mpki': 1.44} | LimitBW L1D={'issued': 87460, 'useful': 56195, 'useless': 22001, 'acc': 0.719, 'mpki': 5.0} (vs Pythia {'issued': 88206, 'useful': 56307, 'useless': 22695, 'acc': 0.713, 'mpki': 5.27}), L2C={'issued': 149435, 'useful': 51437, 'useless': 45848, 'acc': 0.529, 'mpki': 1.67} (vs Pythia {'issued': 326390, 'useful': 48733, 'useless': 78035, 'acc': 0.384, 'mpki': 1.68}), LLC={'issued': 1765, 'useful': 746, 'useless': 590, 'acc': 0.558, 'mpki': 1.47}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "5000K+20000K",
+        "suite": "Graph",
+        "full_pct": "+3.36%",
+        "lim_pct": "+0.86%"
+      }
+    },
+    {
+      "example_id": "Graph_GAP_sssp_5",
+      "family": "Graph/GAP/sssp",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 0.774->0.827 (+6.90%) | LimitBW 0.492->0.582 (+18.41%)",
+      "current_behavior": "FullBW L1D={'issued': 78207, 'useful': 15243, 'useless': 37968, 'acc': 0.286, 'mpki': 24.08} (vs Pythia {'issued': 90138, 'useful': 15850, 'useless': 43865, 'acc': 0.265, 'mpki': 23.87}), L2C={'issued': 61864, 'useful': 10153, 'useless': 2820, 'acc': 0.783, 'mpki': 14.42} (vs Pythia {'issued': 222461, 'useful': 28456, 'useless': 50909, 'acc': 0.359, 'mpki': 15.47}), LLC={'issued': 270, 'useful': 118, 'useless': 42, 'acc': 0.738, 'mpki': 7.83} | LimitBW L1D={'issued': 79849, 'useful': 14816, 'useless': 37097, 'acc': 0.285, 'mpki': 24.45} (vs Pythia {'issued': 91436, 'useful': 16029, 'useless': 43813, 'acc': 0.268, 'mpki': 23.95}), L2C={'issued': 51092, 'useful': 9639, 'useless': 2874, 'acc': 0.77, 'mpki': 14.55} (vs Pythia {'issued': 223551, 'useful': 28106, 'useless': 51475, 'acc': 0.353, 'mpki': 15.53}), LLC={'issued': 186, 'useful': 61, 'useless': 19, 'acc': 0.762, 'mpki': 7.88}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "Graph",
+        "full_pct": "+6.90%",
+        "lim_pct": "+18.41%"
+      }
+    },
+    {
+      "example_id": "Graph_GAP_bc_12",
+      "family": "Graph/GAP/bc",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 0.235->0.255 (+8.49%) | LimitBW 0.102->0.124 (+21.93%)",
+      "current_behavior": "FullBW L1D={'issued': 110041, 'useful': 15503, 'useless': 86748, 'acc': 0.152, 'mpki': 49.69} (vs Pythia {'issued': 129260, 'useful': 16838, 'useless': 103634, 'acc': 0.14, 'mpki': 49.52}), L2C={'issued': 142956, 'useful': 8632, 'useless': 5372, 'acc': 0.616, 'mpki': 62.65} (vs Pythia {'issued': 524974, 'useful': 51639, 'useless': 248126, 'acc': 0.172, 'mpki': 63.97}), LLC={'issued': 112, 'useful': 17, 'useless': 59, 'acc': 0.224, 'mpki': 48.41} | LimitBW L1D={'issued': 108841, 'useful': 15386, 'useless': 86223, 'acc': 0.151, 'mpki': 49.59} (vs Pythia {'issued': 129397, 'useful': 17111, 'useless': 103825, 'acc': 0.141, 'mpki': 49.33}), L2C={'issued': 52042, 'useful': 8565, 'useless': 2787, 'acc': 0.754, 'mpki': 62.27} (vs Pythia {'issued': 420552, 'useful': 44602, 'useless': 206872, 'acc': 0.177, 'mpki': 64.53}), LLC={'issued': 215, 'useful': 92, 'useless': 31, 'acc': 0.748, 'mpki': 48.46}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "Graph",
+        "full_pct": "+8.49%",
+        "lim_pct": "+21.93%"
+      }
+    },
+    {
+      "example_id": "ai_ml_llama2_c_llama2_7b_8",
+      "family": "ai-ml/llama2_7b",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 1.551->1.764 (+13.72%) | LimitBW 0.614->0.646 (+5.27%)",
+      "current_behavior": "FullBW L1D={'issued': 149992, 'useful': 137222, 'useless': 822, 'acc': 0.994, 'mpki': 46.01} (vs Pythia {'issued': 122182, 'useful': 101484, 'useless': 249, 'acc': 0.998, 'mpki': 63.65}), L2C={'issued': 140123, 'useful': 41821, 'useless': 51610, 'acc': 0.448, 'mpki': 0.81} (vs Pythia {'issued': 510321, 'useful': 29077, 'useless': 44885, 'acc': 0.393, 'mpki': 9.45}), LLC={'issued': 399, 'useful': 0, 'useless': 1, 'acc': 0.0, 'mpki': 0.18} | LimitBW L1D={'issued': 151806, 'useful': 131099, 'useless': 1828, 'acc': 0.986, 'mpki': 63.19} (vs Pythia {'issued': 130121, 'useful': 108688, 'useless': 702, 'acc': 0.994, 'mpki': 77.17}), L2C={'issued': 132432, 'useful': 10965, 'useless': 86889, 'acc': 0.112, 'mpki': 2.67} (vs Pythia {'issued': 660146, 'useful': 20131, 'useless': 70935, 'acc': 0.221, 'mpki': 8.24}), LLC={'issued': 4, 'useful': 0, 'useless': 0, 'acc': 0.0, 'mpki': 0.17}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "ai-ml",
+        "full_pct": "+13.72%",
+        "lim_pct": "+5.27%"
+      }
+    },
+    {
+      "example_id": "ai_ml_vit_cpp_large_ggml_model_f16_gguf__52c17c",
+      "family": "ai-ml/vit",
+      "category": "joint_1c_cross_level_profile",
+      "impact_score": 50000.0,
+      "summary": "[1000K+4000K] FullBW 3.231->3.345 (+3.50%) | LimitBW 2.369->2.408 (+1.66%)",
+      "current_behavior": "FullBW L1D={'issued': 245185, 'useful': 206134, 'useless': 1338, 'acc': 0.994, 'mpki': 29.22} (vs Pythia {'issued': 230050, 'useful': 185570, 'useless': 904, 'acc': 0.995, 'mpki': 38.22}), L2C={'issued': 15858, 'useful': 12933, 'useless': 4, 'acc': 1.0, 'mpki': 0.44} (vs Pythia {'issued': 580926, 'useful': 9499, 'useless': 0, 'acc': 1.0, 'mpki': 1.46}), LLC={'issued': 283, 'useful': 5, 'useless': 0, 'acc': 1.0, 'mpki': 0.1} | LimitBW L1D={'issued': 246066, 'useful': 205854, 'useless': 1328, 'acc': 0.994, 'mpki': 30.48} (vs Pythia {'issued': 228897, 'useful': 184241, 'useless': 1008, 'acc': 0.995, 'mpki': 38.93}), L2C={'issued': 15275, 'useful': 14265, 'useless': 0, 'acc': 1.0, 'mpki': 0.63} (vs Pythia {'issued': 603874, 'useful': 13053, 'useless': 0, 'acc': 1.0, 'mpki': 1.49}), LLC={'issued': 61, 'useful': 0, 'useless': 0, 'acc': 0.0, 'mpki': 0.11}",
+      "oracle_signal": "Co-adapt L1D/L2C/LLC prefetch aggressiveness, BW throttling, and long-horizon coverage",
+      "features": {
+        "horizon": "1000K+4000K",
+        "suite": "ai-ml",
+        "full_pct": "+3.50%",
+        "lim_pct": "+1.66%"
+      }
+    }
+  ]
+}
